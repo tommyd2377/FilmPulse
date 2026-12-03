@@ -301,3 +301,31 @@
   .discovery-browse-layout { gap: 12px; padding-top: 10px; }
   .discovery-results-heading { margin-bottom: 12px; }
 }
+.social-information {
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 2rem clamp(1rem, 4vw, 2rem) 4rem;
+  color: hsl(var(--foreground));
+}
+
+.social-information h1 {
+  margin: 1.5rem 0 1rem;
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  font-weight: 750;
+}
+
+.social-information h2 {
+  margin-top: 1.5rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.social-information p {
+  margin: 0.5rem 0 1rem;
+  line-height: 1.65;
+}
+
+.social-information a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
