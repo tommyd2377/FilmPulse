@@ -694,6 +694,7 @@ final class FilmStore: ObservableObject {
     }
 
     func sendCode() async {
+        error = nil
         busy = true
         defer { busy = false }
         do {
@@ -703,6 +704,7 @@ final class FilmStore: ObservableObject {
     }
 
     func verifyCode() async {
+        error = nil
         busy = true
         defer { busy = false }
         do {
@@ -1145,7 +1147,7 @@ struct AppRoot: View {
         .sheet(item: $store.replacingFilm) { replacement in
             ReplaceLineupScreen(replacement: replacement).filmSheetSurface()
         }
-        .alert("FilmPulse", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
+        .alert("FilmPulse", isPresented: Binding(get: { store.error != nil && !store.showAuth }, set: { if !$0 && !store.showAuth { store.error = nil } })) {
             if store.pending != nil && store.viewer != nil {
                 Button("Retry") { Task { await store.performPending() } }
                 Button("Cancel", role: .cancel) { store.pending = nil }
@@ -2793,6 +2795,7 @@ struct AuthenticationScreen: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") {
+                            store.error = nil
                             store.pending = nil
                             store.showEmail = false
                             store.codeSent = false

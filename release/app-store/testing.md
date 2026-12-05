@@ -32,8 +32,12 @@ A focused iOS 26.2 XCTest verified that changing appearance updates the open Set
 
 Signed-out Home displayed its empty feed without the earlier data-format error. Popular → Top 25 displayed titles and posters. User search for “Julian” completed with “No people found.” Dynamic film search for “Parasite” displayed results, and the 2019 film opened with its poster, director and runtime. Home → Find people opened Search with Films selected instead of Users. The guest Profile opened the native sign-in screen with Apple and email options, while Google was shown as unavailable. The installed build number was not independently checked during this retest.
 
-Real sign-in, reactions and the Settings color fix on the physical iPhone remain to be verified.
+## Email sign-in on a physical iPhone — December 5, 2026
+
+Xcode identified the installed TestFlight app as FilmPulse 1.0 (1). After two attempts stayed on the email form, a fresh launch reached **Check your email**. The FilmPulse code arrived in the regular iCloud Inbox. Entering it in the app opened **Create your profile**. A second launch returned to profile setup without asking for another code. The test ended before publishing a profile.
+
+A separate simulator test reproduced a hidden error when the server rejected an email request. With the sign-in sheet handling the alert, the test displayed both a rejected-email error and an invalid-code error and allowed a retry. That fix was tested in the simulator. The physical test used the original build 1.
 
 ## Still required before distribution
 
-Continue physical iPhone checks for gestures, haptics, accessibility, sharing and Universal Links. Verify the configured hosted backend and actual email, Apple and Google sign-in and account deletion with explicitly authorized test accounts and providers. Test moderation operations and privacy disclosures against the actual deployed environment. Local mock results do not establish provider, deployment, signed entitlement, or physical-device behavior.
+Continue physical iPhone checks for gestures, haptics, accessibility, sharing, Universal Links, reactions and the Settings color fix. Verify returning-profile email sign-in, Apple and Google sign-in, and account deletion with explicitly authorized test accounts and providers. Test moderation operations and privacy disclosures against the deployed environment.

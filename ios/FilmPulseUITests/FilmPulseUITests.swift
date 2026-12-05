@@ -9,6 +9,40 @@ final class FilmPulseUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testEmailErrorsAreVisible() {
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        let signInButton = app.buttons["guest.signin"]
+        XCTAssertTrue(signInButton.waitForExistence(timeout: 10))
+        signInButton.tap()
+        let emailOption = app.buttons["auth.emailOption"]
+        XCTAssertTrue(emailOption.waitForExistence(timeout: 10))
+        emailOption.tap()
+        let email = app.textFields["auth.email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.typeText("nobody@example.test")
+        app.buttons["auth.sendCode"].tap()
+
+        let alert = app.alerts["FilmPulse"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        XCTAssertTrue(alert.staticTexts["Use a local demo account."].exists)
+        alert.buttons["OK"].tap()
+
+        app.buttons["Julian demo"].tap()
+        app.buttons["auth.sendCode"].tap()
+        let code = app.textFields["auth.code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("000000")
+        app.buttons["auth.verify"].tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        XCTAssertTrue(alert.staticTexts["The demo code is invalid."].exists)
+        alert.buttons["OK"].tap()
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(signInButton.waitForExistence(timeout: 10))
+    }
+
     func testGuestLineupReactionAppearsInFollowersFeed() throws {
         let app = launch(open: "/social/lineup/maya")
         let firstFilm = element("film.666277", in: app)
