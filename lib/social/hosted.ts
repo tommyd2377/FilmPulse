@@ -1,0 +1,199 @@
+import { getSupabaseConnection } from "@/lib/discovery/local-supabase"
+import { supabaseClient } from "@/lib/discovery/supabase-store"
+import { SocialError, type Film, type SocialResponse } from "./types"
+import { appleTokenSubject, revokeAppleAccount } from "./apple"
+import { getCatalogFilm, listCatalogFilms, searchRecommendationMedia, getRecommendationMedia } from "./catalog"
+import { validateComment, validateProfileText } from "./moderation"
+
+async function clients() {
+  const connection = await getSupabaseConnection(false)
+  return { auth: supabaseClient(connection).auth, database: supabaseClient(connection, true) }
+}
+async function saveFilm(film: Film) {
+  const { database } = await clients()
+  const { error } = await database.rpc("filmpulse_social", { p_action: "film_upsert", p_uid: null, p_args: film })
+  if (error) throw new SocialError("Film information could not be saved.", 503)
+}
+export async function hostedUser(token?: string | null) {
+  if (!token) return null
+  const { auth } = await clients(); const { data, error } = await auth.getUser(token)
+  if (error || !data.user || data.user.is_anonymous) throw new SocialError("Session expired. Please sign in again.", 401)
+  return data.user
+}
+export function accountDeletionMethod(user: Awaited<ReturnType<typeof hostedUser>>): "apple" | "google" | "email" | null {
+  const identities = user?.identities
+  if (!Array.isArray(identities) || !identities.length) return null
+  if (identities.some(identity => identity.provider === "apple")) return "apple"
+  if (identities.some(identity => identity.provider === "email")) return "email"
+  if (identities.some(identity => identity.provider === "google")) return "google"
+  return null
+}
+export async function deleteVerifiedAccount(token: string, userId: string): Promise<SocialResponse> {
+  const { database } = await clients()
+  const revoked = await database.auth.admin.signOut(token, "global")
+  if (revoked.error) throw new SocialError("Account deletion could not be completed. Please try again.", 503)
+  const deleted = await database.auth.admin.deleteUser(userId)
+  if (deleted.error) throw new SocialError("Account deletion could not be completed. Please sign in and try again.", 503)
+  return { viewer: null, message: "Account deleted." }
+}
+async function rpc<T = SocialResponse>(action: string, uid: string | null, args: object): Promise<T> {
+  const { database } = await clients()
+  const { data, error } = await database.rpc("filmpulse_social", { p_action: action, p_uid: uid, p_args: args })
+  if (error) {
+    const status = /^P04\d\d$/.test(error.code) ? Number(error.code.slice(2)) : error.code === "23505" ? 409 : 503
+    throw new SocialError(status === 503 ? "The social service is unavailable." : error.message, status)
+  }
+  return data as T
+}
+async function recommendationRpc(action: string, uid: string, args: object = {}): Promise<SocialResponse> {
+  const { database } = await clients()
+  const { data, error } = await database.rpc("filmpulse_recommendations", { p_action: action, p_uid: uid, p_args: args })
+  if (error) {
+    const status = /^P04\d\d$/.test(error.code) ? Number(error.code.slice(2)) : 503
+    throw new SocialError(status === 503 ? "The recommendation service is unavailable." : error.message, status)
+  }
+  return data as SocialResponse
+}
+async function socialSession(user: Awaited<ReturnType<typeof hostedUser>>): Promise<SocialResponse> {
+  const result = await rpc("session", user?.id ?? null, {})
+  if (!user) return { ...result, needsProfile: false, accountRestricted: false, accountDeletionMethod: null }
+  const { database } = await clients()
+  const { data, error } = await database.rpc("filmpulse_profile_reports", { p_action: "state", p_uid: user.id, p_args: {} })
+  if (error || typeof data?.accountRestricted !== "boolean") throw new SocialError("Account status is unavailable.", 503)
+  return { ...result, accountRestricted: data.accountRestricted, needsProfile: !data.accountRestricted && !result.viewer, accountDeletionMethod: accountDeletionMethod(user) }
+}
+async function ensureFilms(filmIds: number[], fresh?: Film) {
+  const { missing } = await rpc<{ missing: number[] }>("films_missing", null, { filmIds })
+  // At most three catalogue lookups run concurrently during a lineup save.
+  for (let index = 0; index < missing.length; index += 3) {
+    await Promise.all(missing.slice(index, index + 3).map(async id => saveFilm(fresh?.id === id ? fresh : await getCatalogFilm(id))))
+  }
+}
+
+export async function hostedGet(params: URLSearchParams, token?: string | null): Promise<SocialResponse> {
+  const user = await hostedUser(token); const uid = user?.id ?? null; const view = params.get("view") || "session"
+  if (view === "recommendationRecipients" || view === "recommendationInbox" || view === "recommendationSearch") {
+    if (!user) throw new SocialError("Please sign in to continue.", 401)
+    if (view === "recommendationRecipients") return recommendationRpc("recipients", user.id)
+    if (view === "recommendationInbox") return recommendationRpc("inbox", user.id)
+    const kind = params.get("kind")
+    if (kind !== "movie" && kind !== "tv") throw new SocialError("Choose movies or TV.")
+    return { media: await searchRecommendationMedia(kind, params.get("q") || "") }
+  }
+  if (view === "session") return socialSession(user)
+  if (view === "home") return rpc("home", uid, { cursor: params.get("cursor") })
+  if (view === "profile") {
+    const result = await rpc("profile_get", uid, { handle: params.get("handle") })
+    return result.viewer && result.profile && result.viewer.handle === result.profile.handle ? { ...result, shared: [] } : result
+  }
+  if (view === "people") return rpc("people", uid, { handle: params.get("handle"), kind: params.get("kind") })
+  if (view === "film") {
+    const item = await getCatalogFilm(Number(params.get("filmId")))
+    await ensureFilms([item.id], item)
+    return { ...await rpc("film_get", uid, { filmId: item.id, credit: params.get("credit") }), film: item }
+  }
+  if (view === "search" && params.get("kind") === "users") return rpc("search_users", uid, { q: params.get("q") || "" })
+  if (view === "popular" && params.get("kind") === "friends") return rpc("popular_friends", uid, {})
+  if (view === "search" || view === "popular") {
+    const kind = view === "search" ? "search" : params.get("kind") === "theaters" ? "theaters" : "top"
+    const [films, session] = await Promise.all([
+      listCatalogFilms(kind, params.get("q") || ""),
+      rpc("session", uid, {}),
+    ])
+    return { viewer: session.viewer, films }
+  }
+  throw new SocialError("Unknown view.")
+}
+export async function hostedPost(body: Record<string, unknown>, token?: string | null): Promise<SocialResponse> {
+  const { auth } = await clients(); const action = body.action
+  if (action === "emailCode") {
+    const email = String(body.email || "").trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new SocialError("Enter a valid email address.")
+    const { error } = await auth.signInWithOtp({ email })
+    if (error) throw new SocialError("Unable to send a sign-in code. Please try again.", 503)
+    return { message: "Check your email for a sign-in code." }
+  }
+  if (action === "verifyCode" || action === "apple" || action === "refresh") {
+    const response = action === "verifyCode" ? await auth.verifyOtp({ email: String(body.email || "").trim().toLowerCase(), token: String(body.code || ""), type: "email" })
+      : action === "apple" ? await auth.signInWithIdToken({ provider: "apple", token: String(body.idToken || ""), nonce: String(body.nonce || "") })
+      : await auth.refreshSession({ refresh_token: String(body.refreshToken || "") })
+    if (response.error || !response.data.session || !response.data.user) throw new SocialError("Sign-in failed. Please try again.", 401)
+    const session = { accessToken: response.data.session.access_token, refreshToken: response.data.session.refresh_token }
+    const result = await socialSession(response.data.user)
+    return { ...result, session }
+  }
+  if (action === "signOut") {
+    if (!token && typeof body.refreshToken === "string") {
+      const refreshed = await auth.refreshSession({ refresh_token: body.refreshToken })
+      token = refreshed.data.session?.access_token
+    }
+    if (token) {
+      const { database } = await clients()
+      const { error } = await database.auth.admin.signOut(token, "local")
+      if (error) throw new SocialError("Sign-out failed. Please try again.", 503)
+    }
+    return { viewer: null }
+  }
+  const user = await hostedUser(token); if (!user) throw new SocialError("Please sign in to continue.", 401)
+  if (action === "deleteAccount") {
+    if (!Array.isArray(user.identities) || !user.identities.length) throw new SocialError("Account identity could not be verified.", 503)
+    const appleIdentity = user.identities.find(identity => identity.provider === "apple")
+    if (appleIdentity) {
+      const idToken = String(body.idToken || "")
+      const nonce = String(body.nonce || "")
+      const authorizationCode = String(body.authorizationCode || "")
+      if (!idToken || !nonce || !authorizationCode) throw new SocialError("Confirm your Apple account before deleting it.", 400)
+      const subject = appleIdentity.identity_data?.sub
+      if (typeof subject !== "string") throw new SocialError("Apple account identity could not be verified.", 503)
+      if (appleTokenSubject(idToken) !== subject) throw new SocialError("The Apple account does not match this FilmPulse account.", 403)
+      const confirmation = await auth.signInWithIdToken({ provider: "apple", token: idToken, nonce })
+      if (confirmation.error || confirmation.data.user?.id !== user.id) throw new SocialError("The Apple account does not match this FilmPulse account.", 403)
+      await revokeAppleAccount(authorizationCode, subject, {
+        clientId: process.env.FILMPULSE_APPLE_CLIENT_ID || "",
+        teamId: process.env.FILMPULSE_APPLE_TEAM_ID || "",
+        keyId: process.env.FILMPULSE_APPLE_KEY_ID || "",
+        privateKey: process.env.FILMPULSE_APPLE_PRIVATE_KEY || "",
+      })
+    } else {
+      if (!user.identities.some(identity => identity.provider === "email")) throw new SocialError("This account needs reauthentication before deletion.", 501)
+      const email = String(body.email || "").trim().toLowerCase()
+      const code = String(body.code || "").trim()
+      if (!email || !code) throw new SocialError("Confirm your account with a fresh email code before deleting it.", 400)
+      if (email !== user.email?.toLowerCase()) throw new SocialError("The email does not match this account.", 403)
+      const confirmation = await auth.verifyOtp({ email, token: code, type: "email" })
+      if (confirmation.error || confirmation.data.user?.id !== user.id) throw new SocialError("The confirmation code is invalid or expired.", 401)
+    }
+    return deleteVerifiedAccount(token!, user.id)
+  }
+  if (action === "reportProfile") {
+    const { database } = await clients()
+    const { data, error } = await database.rpc("filmpulse_profile_reports", { p_action: "report", p_uid: user.id, p_args: { handle: String(body.handle || "") } })
+    if (error) {
+      const status = /^P04\d\d$/.test(error.code) ? Number(error.code.slice(2)) : 503
+      throw new SocialError(status === 503 ? "The report could not be submitted." : error.message, status)
+    }
+    return data as SocialResponse
+  }
+  if (action === "profile") { validateProfileText(body.name); validateProfileText(body.handle) }
+  if (action === "sendRecommendation") {
+    if (body.mediaType !== "movie" && body.mediaType !== "tv") throw new SocialError("Choose movies or TV.")
+    if (typeof body.mediaId !== "number") throw new SocialError("Title not found.", 404)
+    const media = await getRecommendationMedia(body.mediaType, body.mediaId)
+    return recommendationRpc("send", user.id, { handle: String(body.handle || ""), media })
+  }
+  if (action === "comment") body.text = validateComment(body.text)
+  if (action === "reaction" || action === "comment") {
+    if (typeof body.filmId !== "number" || !Number.isSafeInteger(body.filmId) || body.filmId <= 0 || body.filmId > 2147483647) throw new SocialError("Film not found.", 404)
+    await ensureFilms([body.filmId])
+  }
+  if (action === "lineup") {
+    const filmIds: unknown = body.filmIds
+    if (!Array.isArray(filmIds) || filmIds.length > 10 || new Set(filmIds).size !== filmIds.length ||
+        filmIds.some(id => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || id > 2147483647)) {
+      throw new SocialError("Choose up to ten different films.")
+    }
+    if (filmIds.length) await ensureFilms(filmIds)
+  }
+  if (!["profile", "reaction", "comment", "lineup", "follow", "block", "report"].includes(String(action))) throw new SocialError("Unknown action.")
+  return rpc(String(action), user.id, body)
+}
