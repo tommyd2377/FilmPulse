@@ -1,0 +1,58 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { parseCatalogFilm } from "../lib/social/catalog"
+import { GET as appAssociation } from "../app/.well-known/apple-app-site-association/route"
+
+test("movie details preserve the poster and only publish known trailer and provider URLs", () => {
+  const film = parseCatalogFilm({
+    id: 666277, title: "Past Lives", release_date: "2023-06-02", poster_path: "/poster.jpg",
+    credits: { crew: [{ job: "Writer", name: "Writer Name" }, { job: "Director", name: "Celine Song" }] },
+    videos: { results: [
+      { site: "YouTube", type: "Trailer", key: "0123456789A" },
+      { site: "YouTube", type: "Trailer", key: "abcdefghijk", official: true },
+    ] },
+    "watch/providers": { results: { US: { link: "https://www.themoviedb.org/movie/666277/watch" } } },
+  })
+  assert.equal(film?.director, "Celine Song")
+  assert.equal(film?.year, 2023)
+  assert.equal(film?.posterUrl, "https://image.tmdb.org/t/p/w500/poster.jpg")
+  assert.equal(film?.trailerUrl, "https://www.youtube.com/watch?v=abcdefghijk")
+  assert.equal(film?.watchUrl, "https://www.themoviedb.org/movie/666277/watch")
+  assert.equal(parseCatalogFilm({ id: 10, title: "Unavailable", adult: true }), null)
+  assert.equal(parseCatalogFilm({
+    id: 1, title: "Film", "watch/providers": { results: { US: { link: "https://example.test" } } },
+  })?.watchUrl, undefined)
+})
+
+test("shared URL association requires an app identifier and publishes only FilmPulse share paths", async () => {
+  const configured = process.env.FILMPULSE_IOS_APP_IDENTIFIER
+  try {
+    delete process.env.FILMPULSE_IOS_APP_IDENTIFIER
+    assert.equal(appAssociation().status, 404)
+    process.env.FILMPULSE_IOS_APP_IDENTIFIER = "TESTTEAM12.test.filmpulse"
+    assert.deepEqual(await appAssociation().json(), {
+      applinks: { details: [{ appIDs: ["TESTTEAM12.test.filmpulse"], components: [{ "/": "/social/lineup/*" }, { "/": "/social/film/*" }] }] },
+    })
+  } finally {
+    if (configured === undefined) delete process.env.FILMPULSE_IOS_APP_IDENTIFIER
+    else process.env.FILMPULSE_IOS_APP_IDENTIFIER = configured
+  }
+})
+
+test("recommendation catalog distinguishes TV and film titles without live requests", async t => {
+  const { searchRecommendationMedia, getRecommendationMedia } = await import("../lib/social/catalog")
+  process.env.TMDB_API_KEY = "fixture-key"
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url)
+    assert.equal(url.origin, "https://api.themoviedb.org")
+    if (url.pathname === "/3/search/tv") return Response.json({ results: [{ id: 1396, name: "Breaking Bad", first_air_date: "2008-01-20", poster_path: "/tv.jpg" }, { id: 11, name: "Blocked adult", adult: true }] })
+    if (url.pathname === "/3/tv/1396") return Response.json({ id: 1396, name: "Breaking Bad", first_air_date: "2008-01-20", poster_path: "/tv.jpg" })
+    if (url.pathname === "/3/movie/1396") return Response.json({ id: 1396, title: "Another title", release_date: "2001-01-01" })
+    return new Response(null, { status: 404 })
+  })
+  const tv = await searchRecommendationMedia("tv", "Breaking")
+  assert.deepEqual(tv, [{ id: 1396, mediaType: "tv", title: "Breaking Bad", year: 2008, posterUrl: "https://image.tmdb.org/t/p/w500/tv.jpg" }])
+  assert.equal((await getRecommendationMedia("tv", 1396)).title, "Breaking Bad")
+  assert.equal((await getRecommendationMedia("movie", 1396)).title, "Another title")
+  await assert.rejects(getRecommendationMedia("tv", 999), { status: 404 })
+})

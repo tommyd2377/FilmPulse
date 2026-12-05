@@ -1,0 +1,39 @@
+# FilmPulse local testing
+
+## Environment
+
+The iPhone and web checks below use synthetic accounts and local data only. The isolated checkout is `/private/tmp/filmpulse-qa.IjpzCs`, with its own fixture state and loopback service on port 3207. Browser checks used fresh headless contexts and blocked external traffic. No provider credentials, live sign-in, production data, deployment, or App Store submission were used.
+
+## Results
+
+- The web email deletion flow passed a mocked sequence requesting a fresh code, rejecting an incorrect code without discarding the entered details, and deleting only after a successful confirmation. No email was sent.
+- Mocked web checks passed for a restricted session, account settings and deletion access, and sign-out. A restricted email sign-in did not replay a pending guest reaction.
+- Mocked web checks passed for hiding common-film overlap on one's own profile, displaying it on another profile, and reporting a profile.
+- Isolated TypeScript checks passed for the web changes.
+- Earlier isolated web checks covered guest Lineup, email sign-in and reaction replay, film and user search, recommendation composition, Google callback behavior, light/dark appearance, and navigation. These are local or mocked checks, not hosted integration tests.
+- On a disposable iPhone 17 Pro simulator running iOS 26.2, the isolated XCTest endpoint canary passed. Guest search, shared Lineup to reaction and follower feed, private recommendation, appearance persistence, reaction artwork, header/tab positioning, and edge-swipe navigation passed. The first Popular accessibility audit flagged contrast on rows clipped at the bottom of the scroll view. After scrolling the named items fully into view, the audit did not flag those items; another finding occurred at the newly clipped top boundary. Four Dynamic Type warnings were investigated separately: the largest setting initially broke tab labels across lines; the adaptive two-by-two layout passed at the largest accessibility size: all four labels were visible and each control was tappable and reported its selected state. Screenshots showed the bar stationary across tabs, although accessibility element bounds expand from content to the full cell on selection. The installed app opened the localhost Privacy page in the isolated simulator and deleted the disposable Julian account after saving a reaction. A separate local GET returned 404 and fixture inspection showed no Julian account, events, comments, recommendations, or sessions. The corrected privacy/deletion XCTest passed.
+- The initial iOS test worker stalled before running; it was stopped and a separate retry produced the results above. A disposable iPhone 16 Pro simulator on iOS 18.5 opened the local fixture Lineup using the non-glass fallback. An unsigned Release simulator build launched to Welcome without a configured API origin; this verifies startup only.
+
+The repository UI tests accept `FILMPULSE_UI_TEST_ENDPOINT` in the XCTest environment. The private-recommendation and local privacy/deletion tests require `FILMPULSE_UI_TEST_MUTATIONS=1` and an explicitly supplied non-3100 loopback endpoint; use a disposable fixture server. They must not be pointed at the active preview. The running test worker must receive these variables through its Xcode test scheme/environment.
+
+## TestFlight on a physical iPhone — before the API release, December 5, 2026
+
+TestFlight showed FilmPulse 1.0 (build 1) installed. It opened to the light-mode welcome screen. **Explore films** entered Home without signing in. Home and Popular → Top 25 displayed “The data couldn’t be read because it isn’t in the correct format.” One Home retry returned the same error. Film search for “Parasite” and user search for “Julian” accepted input, displayed the FilmPulse loader and ended at the same error. Guest Profile and Settings opened. Settings → Privacy opened the public FilmPulse Privacy page in the iPhone browser; returning to the app worked. Selecting Dark changed Profile immediately, but the open Settings sheet retained its previous colors until reopened. Light was restored and the phone was left on the guest Profile. No sign-in provider was started.
+
+At that time the public guest API endpoint returned HTTP 404 with an HTML response. The native client decoded the response as JSON before checking its HTTP status. The public Apple association file also returned HTTP 404. These physical-device results preceded the API release below.
+
+## Hosted API and appearance retest — December 5, 2026
+
+The production API-only Vercel deployment `dpl_HT4fWiGrNepVUcGKLU8CJJVAkwFy` at commit `b07dfce1b1ff0d5baf468309207f0be3fcf872ad` returned HTTP 200 JSON for a guest session with no demo session and for Home with an empty feed. Movie search found *Parasite* (2019), a synthetic user lookup returned HTTP 200, and the private inbox correctly returned HTTP 401 to a guest. `/api/social/google` reported `available: false`. These HTTP checks are not a physical-device retest. The Apple association file and shared browser routes were not included in this API-only release.
+
+A focused iOS 26.2 XCTest verified that changing appearance updates the open Settings sheet and that light/dark choice persists. The signed 1.0 (2) archive has not yet been confirmed uploaded or tested on the iPhone.
+
+## Physical iPhone retest after the API release — December 5, 2026
+
+Signed-out Home displayed its empty feed without the earlier data-format error. Popular → Top 25 displayed titles and posters. User search for “Julian” completed with “No people found.” Dynamic film search for “Parasite” displayed results, and the 2019 film opened with its poster, director and runtime. Home → Find people opened Search with Films selected instead of Users. The guest Profile opened the native sign-in screen with Apple and email options, while Google was shown as unavailable. The installed build number was not independently checked during this retest.
+
+Real sign-in, reactions and the Settings color fix on the physical iPhone remain to be verified.
+
+## Still required before distribution
+
+Continue physical iPhone checks for gestures, haptics, accessibility, sharing and Universal Links. Verify the configured hosted backend and actual email, Apple and Google sign-in and account deletion with explicitly authorized test accounts and providers. Test moderation operations and privacy disclosures against the actual deployed environment. Local mock results do not establish provider, deployment, signed entitlement, or physical-device behavior.

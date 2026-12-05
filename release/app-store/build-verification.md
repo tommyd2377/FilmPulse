@@ -1,0 +1,17 @@
+# FilmPulse 1.0 build verification
+
+Local release verification, December 3, 2026.
+
+| Check | Observed result |
+| --- | --- |
+| Generic iPhone Release archive | Xcode 27.2 archived the SwiftUI app for arm64 using the iOS 27.2 SDK. The bundle identifier is `me.thomasdevito.filmpulse`, version `1.0`, build `1`, iPhone only, minimum iOS `18.0`. |
+| Bundled files | The archive contains the app icon, compiled image catalog, privacy manifest, and matching dSYM bundle. The manifest declares nine collected-data types and tracking disabled. |
+| Home Screen appearances | Both icon sources are opaque 1024 × 1024 PNGs. The light icon uses a white background and the dark icon uses `#262829`. The film strip is `#8BC34A` in both. |
+| Release transport and signing | Xcode Organizer shows a signed iOS App Archive for iPhoneOS/arm64, created December 3 at 7:00 PM: FilmPulse 1.0 (1), bundle ID `me.thomasdevito.filmpulse`, team `VV282BA3AF`, with an embedded provisioning profile. Local `codesign --verify --strict` succeeded. The preceding unsigned archive's Info.plist contained `https://getfilmpulse.vercel.app`, with no App Transport Security exceptions. Release uses automatic signing and distribution entitlements for Sign in with Apple and Associated Domains. |
+| Required host setting | Earlier tests used an empty host and a reserved test hostname to verify archive validation. The Release setting now defaults to `getfilmpulse.vercel.app` for both the HTTPS API origin and Universal Links entitlement. |
+| Physical iPhone availability | Xcode's local device inventory listed a paired physical iPhone with Developer Mode enabled and its connection disconnected during this run. Simulator checks ran separately. |
+| Production web compilation | `npm run build` and `npm run typecheck` both passed in an isolated source copy. The build generated the social pages, sign-in callbacks and association route. |
+| Local production web pages | A production build on a separate loopback port returned HTTP 200 for `/social`, `/social/privacy`, `/social/support` and `/.well-known/apple-app-site-association`. The rendered support link contained the synthetic configured contact. The association JSON named the synthetic signed-app identifier and matched both film and Lineup paths. |
+| Store listing | Name 9 of 30 characters, subtitle 30 of 30, promotional text 146 of 170, description 986 of 4,000, keywords 91 of 100 bytes. |
+
+Apple Developer showed team `VV282BA3AF` when registering FilmPulse, and App Store Connect accepted the matching bundle ID. The earlier missing-profile issue was resolved for the local signed archive. Xcode reported that FilmPulse 1.0 (1) passed all App Store Connect validation checks, Organizer marked the archive Validated, and Xcode reported upload completion at approximately 7:05 PM ET on December 3. TestFlight processed build 1. On December 5 it launched on a physical iPhone and allowed guest entry. Guest data requests failed; hosted sign-in and reactions remain unverified. [Device test results](testing.md) That physical test preceded the hosted API release. On December 5, the public guest session endpoint returned HTTP 200 JSON after the API-only deployment. A newer signed FilmPulse 1.0 (2) archive is available locally. Apple upload of build 2 and post-deployment physical verification remain unconfirmed. [Submission packet](README.md)

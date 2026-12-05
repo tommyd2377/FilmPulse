@@ -1,0 +1,301 @@
+import XCTest
+import UIKit
+
+@MainActor
+final class FilmPulseUITests: XCTestCase {
+    private let endpoint = ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] ?? "http://127.0.0.1:3100"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testGuestLineupReactionAppearsInFollowersFeed() throws {
+        let app = launch(open: "/social/lineup/maya")
+        let firstFilm = element("film.666277", in: app)
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 20))
+        attach("Guest Lineup", of: app)
+        firstFilm.tap()
+
+        let rate = app.buttons["film.rate"]
+        XCTAssertTrue(rate.waitForExistence(timeout: 15))
+        let credit = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Maya Chen’s #1 favorite"))
+            .firstMatch
+        XCTAssertTrue(credit.waitForExistence(timeout: 8))
+        attach("Film detail", of: app)
+        if !rate.isHittable { app.swipeUp() }
+        rate.tap()
+        let twoThumbs = app.buttons["reaction.2"]
+        XCTAssertTrue(twoThumbs.waitForExistence(timeout: 10))
+        twoThumbs.tap()
+        signIn("julian@example.test", in: app)
+        XCTAssertTrue(rate.waitForExistence(timeout: 10))
+        app.terminate()
+
+        let follower = launch()
+        follower.buttons["tab.profile"].tap()
+        let signInButton = follower.buttons["guest.signin"]
+        XCTAssertTrue(signInButton.waitForExistence(timeout: 10))
+        signInButton.tap()
+        signIn("maya@example.test", in: follower)
+        follower.buttons["tab.home"].tap()
+        let reaction = follower.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "gave Past Lives two thumbs up")).firstMatch
+        XCTAssertTrue(reaction.waitForExistence(timeout: 15))
+        XCTAssertTrue(follower.buttons["Julian Reyes"].exists || follower.staticTexts["Julian Reyes"].exists)
+        attach("Follower Home feed", of: follower)
+    }
+
+    func testGuestCanSearchFilmsAndUsers() {
+        let app = launch()
+        app.buttons["tab.search"].tap()
+        let query = app.textFields["search.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        query.typeText("Past Lives")
+        XCTAssertTrue(element("film.666277", in: app).waitForExistence(timeout: 10))
+
+        app.buttons["Users"].tap()
+        query.tap()
+        query.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Past Lives".count))
+        query.typeText("Maya")
+        XCTAssertTrue(app.staticTexts["Maya Chen"].waitForExistence(timeout: 10) || app.buttons.containing(.staticText, identifier: "Maya Chen").firstMatch.exists)
+    }
+
+    func testFilmCanReturnToTheLineupWithAnEdgeSwipe() {
+        let app = launch(open: "/social/lineup/maya")
+        let firstFilm = element("film.666277", in: app)
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 20))
+        firstFilm.tap()
+        XCTAssertTrue(app.buttons["film.rate"].waitForExistence(timeout: 15))
+        let leadingEdge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.45))
+        let trailingPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.45))
+        leadingEdge.press(forDuration: 0.05, thenDragTo: trailingPoint)
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["film.rate"].exists)
+    }
+
+    func testNavigationKeepsHeaderAndTabsInPlace() {
+        let app = launch()
+        let popularTab = app.buttons["tab.popular"]
+        XCTAssertTrue(popularTab.waitForExistence(timeout: 10))
+        popularTab.tap()
+
+        let firstFilm = element("film.666277", in: app)
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 15))
+        let popularTitle = app.staticTexts["Popular"].firstMatch
+        XCTAssertTrue(popularTitle.exists)
+        let headerY = popularTitle.frame.midY
+        let tabFrame = popularTab.frame
+        firstFilm.tap()
+
+        XCTAssertTrue(app.buttons["film.rate"].waitForExistence(timeout: 15))
+        let filmTitle = app.staticTexts["Past Lives"].firstMatch
+        XCTAssertTrue(filmTitle.exists)
+        XCTAssertEqual(filmTitle.frame.midY, headerY, accuracy: 1)
+        XCTAssertEqual(popularTab.frame, tabFrame)
+
+        app.buttons["Back"].tap()
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 8))
+        XCTAssertEqual(popularTitle.frame.midY, headerY, accuracy: 1)
+        XCTAssertEqual(popularTab.frame, tabFrame)
+    }
+
+    func testGuestAppearancePreferencePersistsAcrossLaunches() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FILMPULSE_API_URL"] = endpoint
+        app.launchArguments = ["-filmPulseUITest", "-filmPulseResetAppearance"]
+        app.launch()
+
+        app.buttons["tab.profile"].tap()
+        app.buttons["Settings"].tap()
+        let light = app.buttons["Light"]
+        let dark = app.buttons["Dark"]
+        XCTAssertTrue(light.waitForExistence(timeout: 10))
+        XCTAssertTrue(light.isSelected)
+        let initialBrightness = settingsBrightness(app)
+        dark.tap()
+        XCTAssertTrue(dark.isSelected)
+        let darkAppearance = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.settingsBrightness(app) < initialBrightness - 25
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [darkAppearance], timeout: 10), .completed)
+        attach("Guest Dark appearance", of: app)
+        let darkBrightness = settingsBrightness(app)
+        light.tap()
+        XCTAssertTrue(light.isSelected)
+        let lightAppearance = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.settingsBrightness(app) > darkBrightness + 25
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [lightAppearance], timeout: 10), .completed)
+        attach("Guest Light appearance while open", of: app)
+        dark.tap()
+        XCTAssertTrue(dark.isSelected)
+        app.terminate()
+
+        let relaunched = launch()
+        relaunched.buttons["tab.profile"].tap()
+        relaunched.buttons["Settings"].tap()
+        let restoredDark = relaunched.buttons["Dark"]
+        XCTAssertTrue(restoredDark.waitForExistence(timeout: 10))
+        XCTAssertTrue(restoredDark.isSelected)
+        relaunched.buttons["Light"].tap()
+        XCTAssertTrue(relaunched.buttons["Light"].isSelected)
+        attach("Guest Light appearance", of: relaunched)
+    }
+
+    func testGuestReactionArtworkInLightAndDark() {
+        let app = XCUIApplication()
+        app.launchEnvironment["FILMPULSE_API_URL"] = endpoint
+        app.launchArguments = ["-filmPulseUITest", "-filmPulseResetAppearance", "-filmPulseOpen", endpoint + "/social/lineup/maya"]
+        app.launch()
+        let firstFilm = element("film.666277", in: app)
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 20))
+        firstFilm.tap()
+        XCTAssertTrue(app.buttons["film.rate"].waitForExistence(timeout: 15))
+        app.buttons["film.rate"].tap()
+        XCTAssertTrue(app.buttons["reaction.2"].waitForExistence(timeout: 10))
+        attach("Two thumbs up Light", of: app)
+        app.buttons["Cancel"].tap()
+        app.buttons["tab.profile"].tap()
+        app.buttons["Settings"].tap()
+        let dark = app.buttons["Dark"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 10))
+        dark.tap()
+        app.buttons["Done"].tap()
+        app.buttons["tab.popular"].tap()
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 15))
+        firstFilm.tap()
+        XCTAssertTrue(app.buttons["film.rate"].waitForExistence(timeout: 15))
+        app.buttons["film.rate"].tap()
+        XCTAssertTrue(app.buttons["reaction.2"].waitForExistence(timeout: 10))
+        attach("Two thumbs up Dark", of: app)
+    }
+
+
+    func testPrivateRecommendationToFollower() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_MUTATIONS"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated, disposable fixture service.")
+        }
+        let app = launch(open: "/social/lineup/maya")
+        let firstFilm = element("film.666277", in: app)
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 20))
+        firstFilm.tap()
+        let recommend = app.buttons["recommendation.fromFilm"]
+        XCTAssertTrue(recommend.waitForExistence(timeout: 15))
+        if !recommend.isHittable { app.swipeUp() }
+        recommend.tap()
+        signIn("julian@example.test", in: app)
+        let recipient = element("recommendation.recipient", in: app)
+        XCTAssertTrue(recipient.waitForExistence(timeout: 15))
+        recipient.tap()
+        let maya = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Maya Chen")).firstMatch
+        XCTAssertTrue(maya.waitForExistence(timeout: 8))
+        maya.tap()
+        let send = app.buttons["recommendation.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 8))
+        send.tap()
+        XCTAssertTrue(app.staticTexts["Recommendation sent."].waitForExistence(timeout: 10))
+    }
+
+    func testZLocalPrivacyAndAccountDeletion() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_MUTATIONS"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated, disposable fixture service.")
+        }
+        let app = launch(open: "/social/lineup/maya")
+        let firstFilm = element("film.666277", in: app)
+        XCTAssertTrue(firstFilm.waitForExistence(timeout: 20))
+        firstFilm.tap()
+        let rate = app.buttons["film.rate"]
+        XCTAssertTrue(rate.waitForExistence(timeout: 15))
+        if !rate.isHittable { app.swipeUp() }
+        rate.tap()
+        app.buttons["reaction.2"].tap()
+        signIn("julian@example.test", in: app)
+        app.buttons["tab.profile"].tap()
+        app.buttons["Settings"].tap()
+        let privacy = element("Privacy", in: app)
+        XCTAssertTrue(privacy.waitForExistence(timeout: 10))
+        privacy.tap()
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(browser.staticTexts["FilmPulse Privacy"].waitForExistence(timeout: 20))
+        app.activate()
+        let delete = app.buttons["Delete account"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 10))
+        delete.tap()
+        app.buttons["Continue"].tap()
+        let email = app.textFields["Email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.typeText("julian@example.test")
+        app.buttons["Send code"].tap()
+        let code = app.textFields["Code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("112233")
+        app.buttons.matching(identifier: "Delete account").firstMatch.tap()
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 15))
+        let settingsReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: done)
+        XCTAssertEqual(XCTWaiter.wait(for: [settingsReady], timeout: 15), .completed)
+        done.tap()
+        app.buttons["tab.profile"].tap()
+        XCTAssertTrue(app.buttons["guest.signin"].waitForExistence(timeout: 15))
+    }
+
+    private func launch(open path: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["FILMPULSE_API_URL"] = endpoint
+        app.launchArguments = ["-filmPulseUITest"]
+        if let path { app.launchArguments += ["-filmPulseOpen", endpoint + path] }
+        app.launch()
+        return app
+    }
+
+    private func settingsBrightness(_ app: XCUIApplication) -> Double {
+        guard let image = UIImage(data: app.screenshot().pngRepresentation)?.cgImage else { return 0 }
+        let region = CGRect(x: image.width / 20, y: image.height / 4, width: image.width * 9 / 10, height: image.height / 2)
+        guard let crop = image.cropping(to: region) else { return 0 }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        guard let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+        context.interpolationQuality = .high
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (Double(pixel[0]) + Double(pixel[1]) + Double(pixel[2])) / 3
+    }
+
+    private func signIn(_ address: String, in app: XCUIApplication) {
+        let emailOption = app.buttons["auth.emailOption"]
+        XCTAssertTrue(emailOption.waitForExistence(timeout: 12))
+        emailOption.tap()
+        let email = app.textFields["auth.email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 8))
+        email.tap()
+        email.typeText(address)
+        app.buttons["auth.sendCode"].tap()
+        let code = app.textFields["auth.code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("112233")
+        let submit = app.buttons["auth.verify"]
+        submit.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: submit)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed)
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func attach(_ name: String, of app: XCUIApplication) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+}

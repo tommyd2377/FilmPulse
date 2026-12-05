@@ -22,6 +22,12 @@ enable_signup = true
 enable_anonymous_sign_ins = true
 [auth.email]
 enabled = false
+[auth.email.template.confirmation]
+subject = "Your FilmPulse sign-in code"
+content_path = "./supabase/templates/signup-code.html"
+[auth.email.template.magic_link]
+subject = "Your FilmPulse sign-in code"
+content_path = "./supabase/templates/sign-in-code.html"
 [auth.sms]
 enabled = false
 [local_smtp]

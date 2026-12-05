@@ -1,0 +1,2958 @@
+import SwiftUI
+import AuthenticationServices
+import CryptoKit
+import Security
+import UIKit
+
+private let filmGreen = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 139 / 255, green: 195 / 255, blue: 74 / 255, alpha: 1)
+        : UIColor(red: 81 / 255, green: 184 / 255, blue: 49 / 255, alpha: 1)
+})
+private let filmBackground = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 38 / 255, green: 40 / 255, blue: 41 / 255, alpha: 1)
+        : UIColor(red: 227 / 255, green: 229 / 255, blue: 225 / 255, alpha: 1)
+})
+private let filmPanel = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 48 / 255, green: 51 / 255, blue: 52 / 255, alpha: 1)
+        : UIColor(red: 246 / 255, green: 247 / 255, blue: 243 / 255, alpha: 1)
+})
+private let filmText = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 244 / 255, green: 244 / 255, blue: 239 / 255, alpha: 1)
+        : UIColor(red: 34 / 255, green: 42 / 255, blue: 34 / 255, alpha: 1)
+})
+private let filmSecondary = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 192 / 255, green: 198 / 255, blue: 195 / 255, alpha: 1)
+        : UIColor(red: 79 / 255, green: 93 / 255, blue: 73 / 255, alpha: 1)
+})
+private let filmBorder = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 85 / 255, green: 92 / 255, blue: 88 / 255, alpha: 1)
+        : UIColor(red: 159 / 255, green: 168 / 255, blue: 150 / 255, alpha: 1)
+})
+private let filmHeader = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 48 / 255, green: 51 / 255, blue: 52 / 255, alpha: 1)
+        : UIColor(red: 81 / 255, green: 184 / 255, blue: 49 / 255, alpha: 1)
+})
+private let filmBar = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 48 / 255, green: 51 / 255, blue: 52 / 255, alpha: 1)
+        : UIColor(red: 56 / 255, green: 134 / 255, blue: 41 / 255, alpha: 1)
+})
+private let filmAccentText = Color(red: 34 / 255, green: 42 / 255, blue: 34 / 255)
+private let filmLinkColor = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 139 / 255, green: 195 / 255, blue: 74 / 255, alpha: 1)
+        : UIColor(red: 34 / 255, green: 42 / 255, blue: 34 / 255, alpha: 1)
+})
+private let filmSecondaryAccent = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 139 / 255, green: 195 / 255, blue: 74 / 255, alpha: 1)
+        : UIColor(red: 54 / 255, green: 113 / 255, blue: 42 / 255, alpha: 1)
+})
+
+private enum FilmMotion {
+    static let duration: Double = 0.8
+    static let curve = Animation.easeInOut(duration: duration)
+}
+
+private struct FilmHeartbeat: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var size: CGFloat = 40
+
+    var body: some View {
+        Group {
+            if reduceMotion {
+                mark
+            } else {
+                mark.keyframeAnimator(initialValue: CGFloat(1), repeating: true) { content, scale in
+                    content.scaleEffect(scale)
+                } keyframes: { _ in
+                    LinearKeyframe(1.10, duration: FilmMotion.duration * 0.15)
+                    LinearKeyframe(1.0, duration: FilmMotion.duration * 0.15)
+                    LinearKeyframe(1.07, duration: FilmMotion.duration * 0.15)
+                    LinearKeyframe(1.0, duration: FilmMotion.duration * 0.15)
+                    LinearKeyframe(1.0, duration: FilmMotion.duration * 0.40)
+                }
+            }
+        }
+        .frame(width: size * 1.12, height: size * 1.12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private var mark: some View {
+        Image("FilmPulseMark").resizable().scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.15))
+    }
+}
+
+private struct FilmEntrance: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(reduceMotion || visible ? 1 : 0)
+            .offset(y: reduceMotion || visible ? 0 : 8)
+            .onAppear {
+                if reduceMotion {
+                    visible = true
+                } else {
+                    withAnimation(FilmMotion.curve) { visible = true }
+                }
+            }
+    }
+}
+
+private struct FilmPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.98 : 1))
+            .animation(reduceMotion ? nil : FilmMotion.curve, value: configuration.isPressed)
+    }
+}
+
+private struct FilmPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlSize) private var controlSize
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if #available(iOS 26.0, *) {
+            label(configuration)
+                .glassEffect(.regular.tint(filmGreen.opacity(isEnabled ? 1 : 0.4)).interactive(), in: Capsule())
+        } else {
+            label(configuration)
+                .background(filmGreen.opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4), in: Capsule())
+        }
+    }
+
+    private func label(_ configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(filmAccentText)
+            .padding(.horizontal, 16)
+            .frame(minHeight: controlSize == .large ? 44 : 36)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.98 : 1))
+            .animation(reduceMotion ? nil : FilmMotion.curve, value: configuration.isPressed)
+    }
+}
+
+private struct FilmSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(filmBackground.ignoresSafeArea())
+            .foregroundStyle(filmText)
+    }
+}
+
+private struct FilmListSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            .background(filmBackground.ignoresSafeArea())
+            .listRowBackground(filmPanel)
+            .foregroundStyle(filmText)
+    }
+}
+
+private struct FilmSheetSurface: ViewModifier {
+    @EnvironmentObject private var store: FilmStore
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            decorated(content)
+        } else {
+            decorated(content).presentationBackground(filmBackground)
+        }
+    }
+
+    private func decorated(_ content: Content) -> some View {
+        content
+            .filmEntrance()
+            .foregroundStyle(filmText)
+            .alert("FilmPulse", isPresented: Binding(
+                get: { store.error != nil },
+                set: { if !$0 { store.error = nil } }
+            )) {
+                if store.pending != nil && store.viewer != nil {
+                    Button("Retry") { Task { await store.performPending() } }
+                    Button("Cancel", role: .cancel) { store.pending = nil }
+                } else {
+                    Button("OK") { store.error = nil }
+                }
+            } message: { Text(store.error ?? "") }
+    }
+}
+
+private struct FilmGlassInput: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 8))
+        } else {
+            content.background(filmPanel, in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
+private struct FilmGlassPrimaryBackground: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.tint(filmGreen).interactive(), in: RoundedRectangle(cornerRadius: 7))
+        } else {
+            content.background(filmGreen, in: RoundedRectangle(cornerRadius: 7))
+        }
+    }
+}
+
+private struct FilmGlassGroup: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) { content }
+        } else {
+            content
+        }
+    }
+}
+
+private extension View {
+    func filmSurface() -> some View { modifier(FilmSurface()) }
+    func filmListSurface() -> some View { modifier(FilmListSurface()) }
+    func filmSheetSurface() -> some View { modifier(FilmSheetSurface()) }
+    func filmEntrance() -> some View { modifier(FilmEntrance()) }
+    func filmGlassInput() -> some View { modifier(FilmGlassInput()) }
+    func filmGlassPrimaryBackground() -> some View { modifier(FilmGlassPrimaryBackground()) }
+    func filmGlassGroup() -> some View { modifier(FilmGlassGroup()) }
+}
+
+#if DEBUG
+private func isLocalPreviewHost(_ host: String) -> Bool {
+    if host == "127.0.0.1" || host == "localhost" { return true }
+    let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+    let octets = parts.compactMap { UInt8($0) }
+    guard parts.count == 4, octets.count == 4 else { return false }
+    switch (octets[0], octets[1]) {
+    case (10, _), (172, 16...31), (192, 168): return true
+    default: return false
+    }
+}
+#endif
+
+private let socialBaseURL: URL? = {
+    let configuredOrigin = Bundle.main.object(forInfoDictionaryKey: "FilmPulseAPIURL") as? String ?? ""
+    #if DEBUG
+    let candidate = ProcessInfo.processInfo.environment["FILMPULSE_API_URL"]
+        ?? (configuredOrigin.isEmpty ? "http://127.0.0.1:3100" : configuredOrigin)
+    #else
+    let candidate = configuredOrigin
+    #endif
+    guard let url = URL(string: candidate), let scheme = url.scheme?.lowercased(), url.host != nil else { return nil }
+    #if DEBUG
+    guard scheme == "https" || (scheme == "http" && isLocalPreviewHost(url.host?.lowercased() ?? "")) else { return nil }
+    #else
+    guard scheme == "https" else { return nil }
+    #endif
+    return url
+}()
+
+private let usesLocalFixtures = socialBaseURL?.scheme == "http"
+
+struct Film: Codable, Identifiable, Hashable {
+    let id: Int
+    let title: String
+    let year: Int?
+    let posterUrl: String?
+    let overview: String?
+    let director: String?
+    let runtime: Int?
+    let trailerUrl: String?
+    let watchUrl: String?
+    let recommendedBy: [Person]?
+}
+
+struct Person: Codable, Identifiable, Hashable {
+    let handle: String
+    let name: String
+    let avatarUrl: String?
+    let followers: Int?
+    let following: Int?
+    let topFilmTitle: String?
+    var id: String { handle }
+}
+
+struct Activity: Codable, Identifiable {
+    let id: String
+    let kind: String
+    let person: Person
+    let film: Film
+    let value: Int?
+    let text: String?
+    let rank: Int?
+    let createdAt: String
+    let credit: Person?
+}
+
+struct FilmComment: Codable, Identifiable {
+    let id: String
+    let person: Person
+    let text: String
+    let createdAt: String
+}
+
+struct FilmReaction: Codable, Identifiable {
+    let person: Person
+    let value: Int
+    var id: String { person.handle }
+}
+
+struct Recommendation: Codable {
+    let person: Person
+    let rank: Int
+}
+
+struct RecommendationMedia: Codable, Identifiable, Hashable {
+    let id: Int
+    let mediaType: String
+    let title: String
+    let year: Int?
+    let posterUrl: String?
+}
+
+struct PrivateRecommendation: Codable, Identifiable {
+    let id: String
+    let sender: Person
+    let media: RecommendationMedia
+    let createdAt: String
+}
+
+struct Session: Codable {
+    let accessToken: String
+    let refreshToken: String
+}
+
+struct SocialResponse: Codable {
+    var viewer: Person?
+    var profile: Person?
+    var film: Film?
+    var films: [Film]?
+    var lineup: [Film]?
+    var shared: [Film]?
+    var people: [Person]?
+    var likes: [Film]?
+    var dislikes: [Film]?
+    var feed: [Activity]?
+    var comments: [FilmComment]?
+    var reactions: [FilmReaction]?
+    var following: Bool?
+    var ownReaction: Int?
+    var inLineup: Bool?
+    var recommendation: Recommendation?
+    var recommendations: [PrivateRecommendation]?
+    var media: [RecommendationMedia]?
+    var needsProfile: Bool?
+    var accountRestricted: Bool?
+    var accountDeletionMethod: String?
+    var session: Session?
+    var message: String?
+    var nextCursor: String?
+    var error: String?
+}
+
+private struct GoogleResponse: Decodable {
+    let available: Bool?
+    let url: String?
+    let session: Session?
+    let viewer: Person?
+    let needsProfile: Bool?
+    let accountRestricted: Bool?
+    let error: String?
+}
+
+@MainActor
+private final class GooglePresentation: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+    }
+}
+
+enum Destination: Hashable {
+    case film(Int, String?)
+    case profile(String)
+}
+
+private struct FilmTransitionNamespaceKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+}
+
+extension EnvironmentValues {
+    var filmTransitionNamespace: Namespace.ID? {
+        get { self[FilmTransitionNamespaceKey.self] }
+        set { self[FilmTransitionNamespaceKey.self] = newValue }
+    }
+}
+
+enum AppTab: Hashable {
+    case home, popular, search, profile
+}
+
+enum PendingAction {
+    case react(Int, Int, String?)
+    case follow(String)
+    case comment(Int, String)
+    case addToLineup(Int)
+    case profile
+    case readProfile
+    case recommendationInbox
+    case recommendFilm(RecommendationMedia)
+}
+
+enum RecommendationLaunch {
+    case inbox
+    case compose(RecommendationMedia?)
+}
+
+enum ClientError: LocalizedError {
+    case server(String)
+    case invalidResponse
+
+    var errorDescription: String? {
+        switch self {
+        case .server(let message): return message
+        case .invalidResponse: return "FilmPulse could not read the response."
+        }
+    }
+}
+
+@MainActor
+final class FilmStore: ObservableObject {
+    @Published var viewer: Person?
+    @Published var filmTitles: [Int: String] = [:]
+    @Published var personNames: [String: String] = [:]
+    @Published var session: Session?
+    @Published var tab: AppTab = .home
+    @Published var path: [Destination] = []
+    @Published var showWelcome = false
+    @Published var startAuthAfterWelcome = false
+    @Published var showAuth = false
+    @Published var showEmail = false
+    @Published var email = ""
+    @Published var code = ""
+    @Published var codeSent = false
+    @Published var googleAvailable: Bool?
+    @Published var needsProfile = false
+    @Published var accountRestricted = false
+    @Published var profileName = ""
+    @Published var profileHandle = ""
+    @Published var error: String?
+    @Published var notice: String?
+    @Published var busy = false
+    @Published private(set) var pendingActions: Set<String> = []
+    @Published var pending: PendingAction?
+    @Published var revision = 0
+    @Published var replacingFilm: FilmReplacement?
+    @Published var showRecommendationInbox = false
+    @Published var showRecommendationComposer = false
+    @Published var recommendationDraft: RecommendationMedia?
+    @Published var recommendationAfterAuth: RecommendationLaunch?
+    @Published var filmAfterInbox: Int?
+
+    private let storageKey = usesLocalFixtures ? "FilmPulse.localPreview.session" : "FilmPulse.session"
+    private let baseURL: URL?
+    private var usesEphemeralSession: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-filmPulseUITest")
+        #else
+        return false
+        #endif
+    }
+    private var appleNonce: String?
+    private let googlePresentation = GooglePresentation()
+    private var googleSession: ASWebAuthenticationSession?
+
+    init() {
+        baseURL = socialBaseURL
+        if let data = readKeychain(), let restored = try? JSONDecoder().decode(Session.self, from: data) {
+            session = restored
+        }
+    }
+
+    private func readKeychain() -> Data? {
+        guard !usesEphemeralSession else { return nil }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: storageKey,
+            kSecAttrAccount as String: storageKey,
+            kSecReturnData as String: true
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
+        return item as? Data
+    }
+
+    private func persistSession(_ value: Session?) {
+        session = value
+        guard !usesEphemeralSession else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: storageKey,
+            kSecAttrAccount as String: storageKey
+        ]
+        SecItemDelete(query as CFDictionary)
+        guard let value, let data = try? JSONEncoder().encode(value) else { return }
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    func request(_ query: [String: String] = [:], body: [String: Any]? = nil, retry: Bool = true) async throws -> SocialResponse {
+        guard let baseURL else { throw ClientError.server("FilmPulse service is not configured.") }
+        var components = URLComponents(url: baseURL.appendingPathComponent("api/social"), resolvingAgainstBaseURL: false)!
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        var request = URLRequest(url: components.url!)
+        request.timeoutInterval = 20
+        request.setValue("ios", forHTTPHeaderField: "X-FilmPulse-Client")
+        if let session {
+            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
+        let decoded = try JSONDecoder().decode(SocialResponse.self, from: data)
+        let action = body?["action"] as? String
+        if http.statusCode == 401, retry, let refreshToken = session?.refreshToken,
+           !["refresh", "verifyCode", "emailCode", "apple", "deleteAccount"].contains(action ?? "") {
+            let fresh = try await self.request(body: ["action": "refresh", "refreshToken": refreshToken], retry: false)
+            guard let newSession = fresh.session else { throw ClientError.server("Please sign in again.") }
+            persistSession(newSession)
+            return try await self.request(query, body: body, retry: false)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw ClientError.server(decoded.error ?? "Please try again.")
+        }
+        return decoded
+    }
+
+    func refreshViewer() async {
+        do {
+            let result = try await request(["view": "session"])
+            viewer = result.viewer
+            accountRestricted = result.accountRestricted == true
+            if accountRestricted { needsProfile = false; showAuth = false; tab = .profile; path = [] }
+            else if result.needsProfile == true {
+                needsProfile = true
+                showAuth = true
+            }
+        } catch {
+            if session != nil { self.error = error.localizedDescription }
+        }
+    }
+
+    func requireSignIn(_ action: PendingAction, afterSheetDismissal: Bool = false) -> Bool {
+        guard viewer != nil else {
+            if accountRestricted { tab = .profile; path = []; return false }
+            pending = action
+            if !afterSheetDismissal { showAuth = true }
+            return false
+        }
+        return true
+    }
+
+    func presentPendingSignIn() {
+        if viewer == nil && pending != nil { showAuth = true }
+    }
+
+    private func googleRequest(check: Bool = false, body: [String: Any]? = nil, method: String = "POST", authenticated: Bool = false) async throws -> GoogleResponse {
+        guard let baseURL else { throw ClientError.server("FilmPulse service is not configured.") }
+        var components = URLComponents(url: baseURL.appendingPathComponent("api/social/google"), resolvingAgainstBaseURL: false)!
+        if check { components.queryItems = [URLQueryItem(name: "check", value: "1")] }
+        var request = URLRequest(url: components.url!)
+        request.timeoutInterval = 20
+        request.setValue("ios", forHTTPHeaderField: "X-FilmPulse-Client")
+        if authenticated {
+            guard let session else { throw ClientError.server("Please sign in again.") }
+            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.httpMethod = method
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
+        let result = try JSONDecoder().decode(GoogleResponse.self, from: data)
+        guard (200..<300).contains(http.statusCode) else {
+            throw ClientError.server(result.error ?? "Google sign-in is unavailable. Please try again.")
+        }
+        return result
+    }
+
+    func checkGoogleAvailability() async {
+        do { googleAvailable = try await googleRequest(check: true).available ?? false }
+        catch { googleAvailable = false }
+    }
+
+    private func randomURLToken() throws -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            throw ClientError.server("Unable to start Google sign-in.")
+        }
+        return Data(bytes).base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    private func googleCallback(from url: URL) async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "filmpulse") { [weak self] callback, error in
+                Task { @MainActor in
+                    self?.googleSession = nil
+                    if let error { continuation.resume(throwing: error) }
+                    else if let callback { continuation.resume(returning: callback) }
+                    else { continuation.resume(throwing: ClientError.invalidResponse) }
+                }
+            }
+            googleSession = session
+            session.presentationContextProvider = googlePresentation
+            guard session.start() else {
+                googleSession = nil
+                continuation.resume(throwing: ClientError.server("Unable to open Google sign-in."))
+                return
+            }
+        }
+    }
+
+    private func googleAuthorization(operation: String? = nil) async throws -> (code: String, verifier: String, state: String) {
+            let verifier = try randomURLToken()
+            let state = try randomURLToken()
+            let digest = Data(SHA256.hash(data: Data(verifier.utf8)))
+            let challenge = digest.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            var parameters: [String: Any] = ["challenge": challenge, "state": state]
+            if let operation { parameters["operation"] = operation }
+            let start = try await googleRequest(body: parameters)
+            guard let link = start.url, let url = URL(string: link), url.scheme == "https", url.host != nil else {
+                throw ClientError.invalidResponse
+            }
+            let callback = try await googleCallback(from: url)
+            guard let components = URLComponents(url: callback, resolvingAgainstBaseURL: false),
+                  components.scheme == "filmpulse", components.host == "oauth", components.path == "/google",
+                  components.user == nil, components.password == nil, components.port == nil, components.fragment == nil else {
+                throw ClientError.server("Google sign-in returned an invalid callback.")
+            }
+            let items = components.queryItems ?? []
+            let states = items.filter { $0.name == "state" }
+            let codes = items.filter { $0.name == "code" }
+            guard states.count == 1, states[0].value == state,
+                  codes.count == 1, let code = codes[0].value, !code.isEmpty else {
+                throw ClientError.server("Google sign-in could not be verified. Please try again.")
+            }
+            return (code, verifier, state)
+    }
+
+    func signInWithGoogle() async {
+        guard !busy, googleAvailable == true else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let credentials = try await googleAuthorization()
+            let result = try await googleRequest(body: ["code": credentials.code, "verifier": credentials.verifier, "state": credentials.state])
+            guard let authenticated = result.session else { throw ClientError.invalidResponse }
+            persistSession(authenticated)
+            viewer = result.viewer
+            accountRestricted = result.accountRestricted == true
+            if accountRestricted { needsProfile = false; showAuth = false; showEmail = false; tab = .profile; path = []; pending = nil }
+            else if result.needsProfile == true {
+                needsProfile = true
+            } else if viewer != nil {
+                showAuth = false
+                showEmail = false
+                await performPending()
+            } else {
+                throw ClientError.invalidResponse
+            }
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            // The user dismissed the system sign-in sheet.
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func sendCode() async {
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await request(body: ["action": "emailCode", "email": email.trimmingCharacters(in: .whitespacesAndNewlines)])
+            codeSent = true
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func verifyCode() async {
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await request(body: ["action": "verifyCode", "email": email.trimmingCharacters(in: .whitespacesAndNewlines), "code": code])
+            guard let authenticated = result.session else { throw ClientError.invalidResponse }
+            persistSession(authenticated)
+            viewer = result.viewer
+            if viewer == nil { await refreshViewer() }
+            code = ""
+            codeSent = false
+            if accountRestricted { needsProfile = false; showAuth = false; showEmail = false; tab = .profile; path = []; pending = nil }
+            else if viewer == nil {
+                needsProfile = true
+            } else {
+                showAuth = false
+                showEmail = false
+                await performPending()
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func configureApple(_ request: ASAuthorizationAppleIDRequest) {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            self.error = "Unable to start Apple sign-in."
+            return
+        }
+        let nonce = bytes.map { String(format: "%02x", $0) }.joined()
+        appleNonce = nonce
+        request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+        request.requestedScopes = [.fullName, .email]
+    }
+
+    func finishApple(_ result: Result<ASAuthorization, Error>) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let authorization = try result.get()
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let token = credential.identityToken,
+                  let idToken = String(data: token, encoding: .utf8),
+                  let nonce = appleNonce else { throw ClientError.invalidResponse }
+            let response = try await request(body: ["action": "apple", "idToken": idToken, "nonce": nonce])
+            guard let authenticated = response.session else { throw ClientError.invalidResponse }
+            persistSession(authenticated)
+            viewer = response.viewer
+            if viewer == nil { await refreshViewer() }
+            if accountRestricted { needsProfile = false; showAuth = false; tab = .profile; path = []; pending = nil }
+            else if viewer == nil {
+                needsProfile = true
+            } else {
+                showAuth = false
+                await performPending()
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func createProfile() async {
+        busy = true
+        defer { busy = false }
+        do {
+            let response = try await request(body: [
+                "action": "profile",
+                "name": profileName.trimmingCharacters(in: .whitespacesAndNewlines),
+                "handle": profileHandle.trimmingCharacters(in: .whitespacesAndNewlines)
+            ])
+            viewer = response.viewer ?? response.profile
+            guard viewer != nil else { throw ClientError.invalidResponse }
+            needsProfile = false
+            showEmail = false
+            showAuth = false
+            await performPending()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func performPending() async {
+        guard let action = pending, viewer != nil else { return }
+        let succeeded: Bool
+        switch action {
+        case let .react(id, value, credit):
+            var body: [String: Any] = ["action": "reaction", "filmId": id, "value": value]
+            if let credit { body["credit"] = credit }
+            succeeded = await mutate(body)
+        case let .follow(handle):
+            succeeded = await mutate(["action": "follow", "handle": handle])
+        case let .comment(id, text):
+            succeeded = await mutate(["action": "comment", "filmId": id, "text": text])
+        case let .addToLineup(id):
+            succeeded = await addToLineup(id)
+        case .profile:
+            tab = .profile
+            succeeded = true
+        case .readProfile:
+            revision += 1
+            succeeded = true
+        case .recommendationInbox:
+            recommendationAfterAuth = .inbox
+            succeeded = true
+        case let .recommendFilm(media):
+            recommendationAfterAuth = .compose(media)
+            succeeded = true
+        }
+        if succeeded { pending = nil }
+    }
+
+    func openRecommendationInbox() {
+        guard requireSignIn(.recommendationInbox) else { return }
+        showRecommendationInbox = true
+    }
+
+    func recommend(_ film: Film) {
+        let media = RecommendationMedia(id: film.id, mediaType: "movie", title: film.title, year: film.year, posterUrl: film.posterUrl)
+        guard requireSignIn(.recommendFilm(media)) else { return }
+        recommendationDraft = media
+        showRecommendationComposer = true
+    }
+
+    func presentRecommendationAfterAuth() {
+        guard let next = recommendationAfterAuth, viewer != nil else { return }
+        recommendationAfterAuth = nil
+        switch next {
+        case .inbox:
+            showRecommendationInbox = true
+        case let .compose(media):
+            recommendationDraft = media
+            showRecommendationComposer = true
+        }
+    }
+
+    func actionInFlight(_ action: String, id: String) -> Bool {
+        pendingActions.contains("\(action):\(id)")
+    }
+
+    @discardableResult
+    func mutate(_ body: [String: Any]) async -> Bool {
+        let action = String(describing: body["action"] ?? "")
+        let target = body["filmId"] ?? body["handle"] ?? body["commentId"] ?? ""
+        let key = "\(action):\(target)"
+        guard pendingActions.insert(key).inserted else { return false }
+        defer { pendingActions.remove(key) }
+        do {
+            let response = try await request(body: body)
+            if let person = response.viewer { viewer = person }
+            revision += 1
+            if let message = response.message, message != "Saved." { notice = message }
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    func addToLineup(_ id: Int) async -> Bool {
+        guard let viewer else { return false }
+        let key = "add:\(id)"
+        guard pendingActions.insert(key).inserted else { return false }
+        defer { pendingActions.remove(key) }
+        do {
+            let result = try await request(["view": "profile", "handle": viewer.handle])
+            let lineup = result.lineup ?? []
+            var films = lineup.map(\.id)
+            guard !films.contains(id) else { notice = "Already in your lineup."; return true }
+            guard films.count < 10 else {
+                replacingFilm = FilmReplacement(filmId: id, lineup: lineup)
+                return true
+            }
+            films.append(id)
+            return await mutate(["action": "lineup", "filmIds": films])
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    func signOut() async -> Bool {
+        guard !busy else { return false }
+        busy = true
+        defer { busy = false }
+        do {
+            var body: [String: Any] = ["action": "signOut"]
+            if let refreshToken = session?.refreshToken { body["refreshToken"] = refreshToken }
+            _ = try await request(body: body)
+        }
+        catch { self.error = error.localizedDescription; return false }
+        persistSession(nil)
+        accountRestricted = false
+        viewer = nil
+        path = []
+        tab = .home
+        revision += 1
+        return true
+    }
+
+    func deleteGoogleAccount() async -> Bool {
+        guard !busy else { return false }
+        busy = true
+        defer { busy = false }
+        do {
+            let credentials = try await googleAuthorization(operation: "delete")
+            _ = try await googleRequest(body: ["code": credentials.code, "verifier": credentials.verifier, "state": credentials.state], method: "DELETE", authenticated: true)
+            persistSession(nil)
+            accountRestricted = false
+            viewer = nil
+            path = []
+            tab = .home
+            revision += 1
+            return true
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            return false
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func deleteAppleAccount(_ result: Result<ASAuthorization, Error>) async -> Bool {
+        do {
+            let authorization = try result.get()
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let token = credential.identityToken, let idToken = String(data: token, encoding: .utf8),
+                  let codeData = credential.authorizationCode, let authorizationCode = String(data: codeData, encoding: .utf8),
+                  let nonce = appleNonce else { throw ClientError.invalidResponse }
+            _ = try await request(body: [
+                "action": "deleteAccount", "idToken": idToken, "nonce": nonce,
+                "authorizationCode": authorizationCode
+            ])
+            persistSession(nil)
+            accountRestricted = false
+            viewer = nil
+            path = []
+            tab = .home
+            revision += 1
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func deleteAccount(email: String, code: String) async -> Bool {
+        do {
+            _ = try await request(body: ["action": "deleteAccount", "email": email, "code": code])
+            persistSession(nil)
+            accountRestricted = false
+            viewer = nil
+            path = []
+            tab = .home
+            revision += 1
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func open(_ url: URL) {
+        #if !DEBUG
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == socialBaseURL?.host?.lowercased() else { return }
+        #endif
+        var parts = url.pathComponents.filter { $0 != "/" }
+        if parts.first == "social" { parts.removeFirst() }
+        guard parts.count >= 2 else { return }
+        if ["u", "profile", "lineup"].contains(parts[0]) {
+            showWelcome = false
+            tab = .home
+            path = [.profile(parts[1])]
+        } else if ["film", "films"].contains(parts[0]), let id = Int(parts[1]) {
+            showWelcome = false
+            let credit = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "credit" }?.value
+            tab = .home
+            path = [.film(id, credit)]
+        }
+    }
+}
+
+@main
+struct FilmPulseApp: App {
+    @StateObject private var store = FilmStore()
+
+    init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-filmPulseResetAppearance") {
+            UserDefaults.standard.removeObject(forKey: "filmpulseAppearance")
+        }
+        #endif
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            AppRoot()
+                .environmentObject(store)
+                .onOpenURL { store.open($0) }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL { store.open(url) }
+                }
+                .task {
+                    #if DEBUG
+                    let args = ProcessInfo.processInfo.arguments
+                    if let index = args.firstIndex(of: "-filmPulseOpen"), args.indices.contains(index + 1),
+                       let url = URL(string: args[index + 1]) {
+                        store.open(url)
+                    } else if !args.contains("-filmPulseUITest") && store.path.isEmpty && !UserDefaults.standard.bool(forKey: "hasSeenWelcome") {
+                        store.showWelcome = true
+                    }
+                    #else
+                    if store.path.isEmpty && !UserDefaults.standard.bool(forKey: "hasSeenWelcome") { store.showWelcome = true }
+                    #endif
+                    await store.refreshViewer()
+                }
+        }
+    }
+}
+
+struct AppRoot: View {
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("filmpulseAppearance") private var appearance = "light"
+    @Namespace private var filmTransition
+
+    private var tabTransition: AnyTransition {
+        reduceMotion ? .identity : .opacity.combined(with: .offset(y: 6))
+    }
+
+    @State private var showingSettings = false
+    @State private var showingBlock = false
+    @State private var showingProfileReport = false
+
+    private var title: String {
+        if let destination = store.path.last {
+            switch destination {
+            case let .film(id, _): return store.filmTitles[id] ?? "Film"
+            case let .profile(handle): return store.personNames[handle] ?? "Profile"
+            }
+        }
+        switch store.tab {
+        case .home: return "Home"
+        case .popular: return "Popular"
+        case .search: return "Search"
+        case .profile: return store.viewer?.name ?? "Profile"
+        }
+    }
+
+    @ViewBuilder private var headerAction: some View {
+        if case let .profile(handle) = store.path.last, handle != store.viewer?.handle {
+            if store.viewer != nil {
+                Menu {
+                    Button("Report profile") { showingProfileReport = true }
+                    Button("Block user", role: .destructive) { showingBlock = true }
+                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Profile options")
+            }
+        } else if store.path.last == nil && store.tab == .profile {
+            Button { showingSettings = true } label: {
+                Image(systemName: "gearshape").frame(width: 44, height: 44)
+            }.accessibilityLabel("Settings")
+        } else if case let .profile(handle) = store.path.last, handle == store.viewer?.handle {
+            Button { showingSettings = true } label: {
+                Image(systemName: "gearshape").frame(width: 44, height: 44)
+            }.accessibilityLabel("Settings")
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AppHeader(title: title, back: !store.path.isEmpty, trailing: AnyView(headerAction))
+            NavigationStack(path: $store.path) {
+                ZStack {
+                    switch store.tab {
+                    case .home: HomeScreen().transition(tabTransition)
+                    case .popular: PopularScreen().transition(tabTransition)
+                    case .search: SearchScreen().transition(tabTransition)
+                    case .profile:
+                        if store.accountRestricted {
+                            RestrictedProfileScreen().transition(tabTransition)
+                        } else if let person = store.viewer {
+                            ProfileScreen(handle: person.handle).transition(tabTransition)
+                        } else {
+                            GuestProfileScreen().transition(tabTransition)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .filmSurface()
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: store.tab)
+                .navigationBarHidden(true)
+                .navigationDestination(for: Destination.self) { destination in
+                    switch destination {
+                    case let .film(id, credit):
+                        FilmScreen(id: id, credit: credit).filmEntrance().filmSurface()
+                            .navigationTransition(.zoom(sourceID: id, in: filmTransition))
+                    case let .profile(handle):
+                        ProfileScreen(handle: handle).filmEntrance().filmSurface()
+                    }
+                }
+            }
+            BottomBar()
+        }
+        .filmSurface()
+        .preferredColorScheme(appearance == "dark" ? .dark : .light)
+        .tint(filmLinkColor)
+        .environment(\.filmTransitionNamespace, filmTransition)
+        .sheet(isPresented: $store.showWelcome, onDismiss: {
+            if store.startAuthAfterWelcome {
+                store.startAuthAfterWelcome = false
+                store.showAuth = true
+            }
+        }) { WelcomeScreen().filmSheetSurface() }
+        .sheet(isPresented: $store.showAuth, onDismiss: { store.presentRecommendationAfterAuth() }) {
+            AuthenticationScreen().filmSheetSurface()
+        }
+        .sheet(isPresented: $showingSettings) { SettingsScreen().filmSheetSurface() }
+        .sheet(isPresented: $store.showRecommendationInbox, onDismiss: {
+            if let filmID = store.filmAfterInbox {
+                store.filmAfterInbox = nil
+                store.path.append(.film(filmID, nil))
+            }
+        }) { RecommendationInboxScreen().filmSheetSurface() }
+        .sheet(isPresented: $store.showRecommendationComposer) {
+            RecommendationComposer(initialMedia: store.recommendationDraft).filmSheetSurface()
+        }
+        .confirmationDialog("Report this profile?", isPresented: $showingProfileReport) {
+            if case let .profile(handle) = store.path.last {
+                Button("Report", role: .destructive) {
+                    Task { await store.mutate(["action": "reportProfile", "handle": handle]) }
+                }
+            }
+        }
+        .confirmationDialog("Block this user?", isPresented: $showingBlock) {
+            if case let .profile(handle) = store.path.last {
+                Button("Block", role: .destructive) {
+                    Task { await store.mutate(["action": "block", "handle": handle]) }
+                }
+            }
+        }
+        .sheet(item: $store.replacingFilm) { replacement in
+            ReplaceLineupScreen(replacement: replacement).filmSheetSurface()
+        }
+        .alert("FilmPulse", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
+            if store.pending != nil && store.viewer != nil {
+                Button("Retry") { Task { await store.performPending() } }
+                Button("Cancel", role: .cancel) { store.pending = nil }
+            } else {
+                Button("OK") { store.error = nil }
+            }
+        } message: { Text(store.error ?? "") }
+        .alert("FilmPulse", isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.notice = nil } })) {
+            Button("OK") { store.notice = nil }
+        } message: { Text(store.notice ?? "") }
+    }
+}
+
+struct AppHeader: View {
+    @EnvironmentObject private var store: FilmStore
+    let title: String
+    var back = false
+    var trailing: AnyView?
+    private var content: some View {
+        ZStack {
+            Text(title).font(.headline).foregroundStyle(filmText).lineLimit(1)
+            HStack {
+                if back {
+                    Button { if !store.path.isEmpty { store.path.removeLast() } } label: { Image(systemName: "chevron.left").fontWeight(.semibold).frame(width: 44, height: 44) }
+                        .accessibilityLabel("Back")
+                }
+                Spacer()
+                if !store.pendingActions.isEmpty { FilmHeartbeat(size: 20) }
+                trailing
+            }
+            .foregroundStyle(filmText)
+        }
+        .frame(height: 47)
+        .accessibilityIdentifier("header.\(title)")
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer {
+                content
+                    .glassEffect(.regular.tint(filmHeader).interactive(), in: RoundedRectangle(cornerRadius: 16))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+        } else {
+            content.background(filmHeader)
+        }
+    }
+}
+
+struct BottomBar: View {
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let tabs: [(AppTab, String, String)] = [
+        (.home, "Home", "house"), (.popular, "Popular", "film"),
+        (.search, "Search", "magnifyingglass"), (.profile, "Profile", "person.crop.rectangle")
+    ]
+
+    private func tabButton(_ tab: AppTab, _ label: String, _ symbol: String) -> some View {
+        Button {
+            store.path = []
+            store.tab = tab
+        } label: {
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            tabIcon(tab, symbol)
+                            Text(label).font(.caption2.weight(.medium)).multilineTextAlignment(.center)
+                        }
+                        tabStack(tab, label, symbol)
+                    }
+                } else {
+                    tabStack(tab, label, symbol)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 53)
+            .background(colorScheme == .light && store.tab == tab ? Color.black.opacity(0.18) : .clear)
+            .overlay(alignment: .bottom) {
+                if colorScheme == .dark && store.tab == tab {
+                    Rectangle().fill(filmGreen).frame(height: 2)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .buttonStyle(FilmPressStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(store.tab == tab ? .isSelected : [])
+        .accessibilityIdentifier("tab.\(label.lowercased())")
+    }
+
+    private func tabStack(_ tab: AppTab, _ label: String, _ symbol: String) -> some View {
+        VStack(spacing: 2) {
+            tabIcon(tab, symbol)
+            Text(label).font(.caption2.weight(.medium)).multilineTextAlignment(.center)
+        }
+    }
+
+    @ViewBuilder private func tabIcon(_ tab: AppTab, _ symbol: String) -> some View {
+        if tab == .popular {
+            Image("FilmPulseTabMark").resizable().scaledToFit().frame(width: 25, height: 25).accessibilityHidden(true)
+        } else {
+            Image(systemName: symbol).font(.system(size: 21, weight: .medium)).frame(height: 25).accessibilityHidden(true)
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 0) {
+            let rows = dynamicTypeSize.isAccessibilitySize ? [Array(tabs.prefix(2)), Array(tabs.suffix(2))] : [tabs]
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 0) {
+                    ForEach(row, id: \.0) { tab, label, symbol in
+                        tabButton(tab, label, symbol)
+                    }
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer {
+                controls
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .glassEffect(.regular.tint(filmBar).interactive(), in: RoundedRectangle(cornerRadius: 18))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+        } else {
+            controls.background(filmBar)
+        }
+    }
+}
+
+struct Poster: View {
+    let film: Film
+    var width: CGFloat = 48
+    var body: some View {
+        Group {
+            if let poster = film.posterUrl, let url = URL(string: poster, relativeTo: socialBaseURL)?.absoluteURL, url.scheme != nil {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .empty:
+                        ZStack {
+                            filmPanel
+                            FilmHeartbeat(size: min(width * 0.45, 35))
+                        }
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    case .failure:
+                        ZStack {
+                            filmPanel
+                            Image(systemName: "film")
+                                .font(.system(size: min(width * 0.35, 28)))
+                                .foregroundStyle(filmSecondary)
+                        }
+                    @unknown default:
+                        filmPanel
+                    }
+                }
+            } else {
+                ZStack {
+                    Color.secondary.opacity(0.12)
+                    Text(film.title).font(.system(size: 9)).multilineTextAlignment(.center).padding(3)
+                }
+            }
+        }
+        .frame(width: width, height: width * 1.5)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .accessibilityHidden(true)
+    }
+}
+
+struct FilmRow: View {
+    @Environment(\.filmTransitionNamespace) private var namespace
+    let film: Film
+    var rank: Int?
+    var credit: String?
+
+    var body: some View {
+        NavigationLink(value: Destination.film(film.id, credit)) {
+            HStack(spacing: 12) {
+                if let rank { Text("\(rank)").font(.headline.monospacedDigit()).frame(width: 24) }
+                if let namespace {
+                    Poster(film: film).matchedTransitionSource(id: film.id, in: namespace)
+                } else {
+                    Poster(film: film)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(film.title).font(.body.weight(.medium)).foregroundStyle(filmText)
+                    if let year = film.year { Text(String(year)).font(.caption).foregroundStyle(filmSecondary) }
+                    if let people = film.recommendedBy, !people.isEmpty {
+                        Text("Loved by " + people.map(\.name).joined(separator: ", "))
+                            .font(.caption).foregroundStyle(filmSecondary).lineLimit(2)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(filmSecondary)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FilmPressStyle())
+        .background(filmPanel)
+        .accessibilityIdentifier("film.\(film.id)")
+        Divider().overlay(filmBorder)
+    }
+}
+
+struct PersonRow: View {
+    let person: Person
+    var body: some View {
+        NavigationLink(value: Destination.profile(person.handle)) {
+            HStack(spacing: 12) {
+                Avatar(person: person)
+                VStack(alignment: .leading) {
+                    Text(person.name).fontWeight(.medium).foregroundStyle(filmText)
+                    Text("@\(person.handle)").font(.caption).foregroundStyle(filmSecondary)
+                    if let title = person.topFilmTitle, !title.isEmpty {
+                        Text("#1 · \(title)").font(.caption).foregroundStyle(filmSecondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(filmSecondary)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+        }.buttonStyle(.plain).background(filmPanel)
+        Divider().overlay(filmBorder)
+    }
+}
+
+struct Avatar: View {
+    let person: Person
+    var size: CGFloat = 42
+    var body: some View {
+        let initials = person.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        Group {
+            if let avatar = person.avatarUrl, let url = URL(string: avatar) {
+                AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.1) }
+            } else {
+                ZStack {
+                    filmGreen.opacity(0.13)
+                    Text(initials).font(.system(size: size * 0.3, weight: .semibold)).foregroundStyle(filmLinkColor)
+                }
+            }
+        }
+        .frame(width: size, height: size).clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+}
+
+struct ContentError: View {
+    let message: String
+    let retry: () -> Void
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "wifi.exclamationmark").font(.title2).foregroundStyle(filmSecondary)
+            Text(message).multilineTextAlignment(.center).foregroundStyle(filmSecondary)
+            Button("Try again", action: retry).buttonStyle(.bordered)
+        }.padding(32).frame(maxWidth: .infinity)
+    }
+}
+
+func reactionName(_ value: Int) -> String {
+    switch value {
+    case 2: return "two thumbs up"
+    case 1: return "a thumbs up"
+    case -1: return "a thumbs down"
+    case -2: return "two thumbs down"
+    default: return "a reaction"
+    }
+}
+
+struct HomeScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    @State private var response: SocialResponse?
+    @State private var failure: String?
+    @State private var loading = false
+    @State private var loadingMore = false
+    @State private var moreFailure: String?
+    @State private var generation = 0
+
+    func load() async {
+        generation += 1
+        let currentGeneration = generation
+        loading = true
+        moreFailure = nil
+        defer { if generation == currentGeneration { loading = false } }
+        do {
+            let result = try await store.request(["view": "home"])
+            guard generation == currentGeneration, !Task.isCancelled else { return }
+            response = result
+            failure = nil
+        } catch {
+            guard generation == currentGeneration, !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+
+    func loadMore() async {
+        guard !loadingMore, let cursor = response?.nextCursor else { return }
+        let currentGeneration = generation
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let page = try await store.request(["view": "home", "cursor": cursor])
+            guard generation == currentGeneration, !Task.isCancelled, response?.nextCursor == cursor else { return }
+            var combined = response?.feed ?? []
+            var seen = Set(combined.map(\.id))
+            for item in page.feed ?? [] where seen.insert(item.id).inserted {
+                combined.append(item)
+            }
+            response?.feed = combined
+            response?.nextCursor = page.nextCursor
+            moreFailure = nil
+        } catch {
+            guard generation == currentGeneration, !Task.isCancelled else { return }
+            moreFailure = error.localizedDescription
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                if let failure { ContentError(message: failure) { Task { await load() } } }
+                else if loading && response == nil { FilmHeartbeat().padding(40) }
+                else if let feed = response?.feed, !feed.isEmpty {
+                    LazyVStack(spacing: 0) {
+                        ForEach(feed) { item in ActivityRow(item: item) }
+                        if response?.nextCursor != nil {
+                            VStack(spacing: 8) {
+                                if let moreFailure {
+                                    Text(moreFailure).font(.caption).foregroundStyle(filmSecondary)
+                                        .multilineTextAlignment(.center)
+                                }
+                                Button {
+                                    Task {
+                                        if moreFailure == "The feed changed. Refresh to see the latest activity." {
+                                            await load()
+                                        } else {
+                                            await loadMore()
+                                        }
+                                    }
+                                } label: {
+                                    if loadingMore { FilmHeartbeat(size: 24) }
+                                    else if moreFailure == "The feed changed. Refresh to see the latest activity." {
+                                        Text("Refresh feed")
+                                    } else { Text(moreFailure == nil ? "Load older activity" : "Try again") }
+                                }
+                                .foregroundStyle(filmSecondaryAccent)
+                                .disabled(loadingMore)
+                                .accessibilityIdentifier("home.loadMore")
+                            }.frame(maxWidth: .infinity).padding(16)
+                        }
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        Image(systemName: "person.2").font(.largeTitle).foregroundStyle(filmSecondaryAccent)
+                        Text("Find films through friends").font(.title3.weight(.semibold))
+                        Text("Follow someone to see the films they love and what they have to say.").font(.subheadline).foregroundStyle(filmSecondary).multilineTextAlignment(.center)
+                        Button("Find people") { store.tab = .search }.buttonStyle(FilmPrimaryButtonStyle())
+                    }.padding(32)
+                }
+            }.refreshable { await load() }
+        }
+        .task(id: store.revision) { await load() }
+        .accessibilityIdentifier("screen.home")
+    }
+}
+
+struct ActivityRow: View {
+    @EnvironmentObject private var store: FilmStore
+    let item: Activity
+    private let filmLink = URL(string: "filmpulse-activity://film")!
+
+    private var sentence: AttributedString {
+        let prefix: String
+        let suffix: String
+        switch item.kind {
+        case "reaction":
+            prefix = "gave "
+            suffix = " \(reactionName(item.value ?? 0))."
+        case "lineup":
+            prefix = "added "
+            suffix = item.rank.map { " to their lineup at #\($0)." } ?? " to their lineup."
+        default:
+            prefix = "commented on "
+            suffix = "."
+        }
+        var title = AttributedString(item.film.title)
+        title.link = filmLink
+        title.underlineStyle = .single
+        return AttributedString(prefix) + title + AttributedString(suffix)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top) {
+                NavigationLink(value: Destination.profile(item.person.handle)) {
+                    Text(item.person.name).fontWeight(.semibold).underline().foregroundStyle(filmSecondaryAccent)
+                }
+                Text(sentence)
+                    .tint(filmSecondaryAccent)
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard url == filmLink else { return .discarded }
+                        store.path.append(.film(item.film.id, item.person.handle))
+                        return .handled
+                    })
+                Spacer(minLength: 0)
+            }.font(.subheadline)
+            if let text = item.text, !text.isEmpty { Text("“\(text)”").font(.subheadline).foregroundStyle(filmSecondary) }
+            if let credit = item.credit { Text("Picked by \(credit.name)").font(.caption).foregroundStyle(filmSecondary) }
+            NavigationLink(value: Destination.film(item.film.id, item.person.handle)) {
+                Poster(film: item.film)
+            }
+            .accessibilityLabel("View \(item.film.title)")
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            .background(filmPanel)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("activity.\(item.id)")
+        Divider().overlay(filmBorder)
+    }
+}
+
+struct PopularScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selection = "top"
+    @State private var response: SocialResponse?
+    @State private var failure: String?
+    @State private var loading = false
+    @State private var generation = 0
+
+    func load() async {
+        generation += 1
+        let currentGeneration = generation
+        let requestedSelection = selection
+        loading = true
+        failure = nil
+        defer { if generation == currentGeneration { loading = false } }
+        do {
+            let result = try await store.request(["view": "popular", "kind": requestedSelection])
+            guard generation == currentGeneration, selection == requestedSelection, !Task.isCancelled else { return }
+            response = result
+        } catch {
+            guard generation == currentGeneration, selection == requestedSelection, !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Browse", selection: $selection) {
+                Text("Top 25").tag("top")
+                Text("Theaters").tag("theaters")
+                Text("Friends’ Picks").tag("friends")
+            }.pickerStyle(.segmented).padding(12)
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: selection)
+            ScrollView {
+                if let failure { ContentError(message: failure) { Task { await load() } } }
+                else if loading || response == nil { FilmHeartbeat().padding(30) }
+                else if let films = response?.films, !films.isEmpty {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(films.enumerated()), id: \.element.id) { index, film in
+                            FilmRow(film: film, rank: selection == "top" ? index + 1 : nil)
+                        }
+                    }
+                } else {
+                    Text(selection == "friends" ? "Films your friends love will appear here." : "No films available right now.")
+                        .foregroundStyle(filmSecondary).padding(30)
+                }
+            }.refreshable { await load() }
+        }
+        .task(id: "\(selection)-\(store.revision)") { await load() }
+        .accessibilityIdentifier("screen.popular")
+    }
+}
+
+struct SearchScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var kind = "films"
+    @State private var query = ""
+    @State private var response: SocialResponse?
+    @State private var failure: String?
+    @State private var loading = false
+    @State private var generation = 0
+
+    func search() async {
+        generation += 1
+        let currentGeneration = generation
+        let requestedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requestedKind = kind
+        response = nil
+        failure = nil
+        guard !requestedQuery.isEmpty else { loading = false; return }
+        loading = true
+        defer { if generation == currentGeneration { loading = false } }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            let result = try await store.request(["view": "search", "kind": requestedKind, "q": requestedQuery])
+            guard generation == currentGeneration, !Task.isCancelled else { return }
+            response = result
+        } catch {
+            guard generation == currentGeneration, !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Search", selection: $kind) {
+                Text("Films").tag("films")
+                Text("Users").tag("users")
+            }.pickerStyle(.segmented).padding([.horizontal, .top], 12)
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: kind)
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(filmSecondary)
+                TextField(kind == "films" ? "Search films" : "Search users", text: $query)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("search.query")
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(filmSecondary) }
+                        .accessibilityLabel("Clear search")
+                }
+            }.padding(10).filmGlassInput().padding(12)
+            ScrollView {
+                if let failure { ContentError(message: failure) { Task { await search() } } }
+                else if loading { FilmHeartbeat().padding(24) }
+                else if kind == "films", let films = response?.films {
+                    if films.isEmpty { Text("No films found.").foregroundStyle(filmSecondary).padding(24) }
+                    else { LazyVStack(spacing: 0) { ForEach(films) { FilmRow(film: $0) } } }
+                } else if kind == "users", let people = response?.people {
+                    if people.isEmpty { Text("No people found.").foregroundStyle(filmSecondary).padding(24) }
+                    else { LazyVStack(spacing: 0) { ForEach(people) { PersonRow(person: $0) } } }
+                } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(kind == "films" ? "Search for a film." : "Search for someone by name or username.")
+                        .foregroundStyle(filmSecondary).padding(24)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+            }.frame(maxWidth: .infinity)
+        }
+        .task(id: "\(kind):\(query)") { await search() }
+    }
+}
+
+struct FilmScreen: View {
+    let id: Int
+    let credit: String?
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var response: SocialResponse?
+    @State private var failure: String?
+    @State private var showReactions = false
+    @State private var showComments = false
+    @State private var showPlot = false
+    @State private var showWatchInfo = false
+    @State private var creditRecommendation = false
+
+    func load() async {
+        do {
+            var query = ["view": "film", "filmId": String(id)]
+            if let credit { query["credit"] = credit }
+            let result = try await store.request(query)
+            guard !Task.isCancelled else { return }
+            response = result
+            if let film = result.film { store.filmTitles[id] = film.title }
+            failure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                if let failure { ContentError(message: failure) { Task { await load() } } }
+                else if let film = response?.film {
+                    VStack(spacing: 0) {
+                        Poster(film: film, width: 190).padding(.top, 20)
+                        Text([film.year.map(String.init), film.director, film.runtime.map { "\($0) min" }]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(filmSecondary).padding(.vertical, 9)
+                        if let recommendation = response?.recommendation {
+                            NavigationLink(value: Destination.profile(recommendation.person.handle)) {
+                                Text("\(recommendation.person.name)’s #\(recommendation.rank) favorite")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(filmSecondaryAccent)
+                            }.padding(.bottom, 9)
+                        }
+                        HStack(spacing: 8) {
+                            Button {
+                                guard store.requireSignIn(.addToLineup(id)) else { return }
+                                Task { await store.addToLineup(id) }
+                            } label: {
+                                if store.actionInFlight("add", id: String(id)) {
+                                    FilmHeartbeat(size: 20)
+                                } else {
+                                    Text(response?.inLineup == true ? "Added" : "Add")
+                                }
+                            }
+                            .buttonStyle(FilmActionStyle(color: .red))
+                            .disabled(store.actionInFlight("add", id: String(id)))
+                            .accessibilityIdentifier("film.add")
+                            Button {
+                                showReactions = true
+                            } label: {
+                                HStack(spacing: 3) {
+                                    if store.actionInFlight("reaction", id: String(id)) {
+                                        FilmHeartbeat(size: 20)
+                                    } else {
+                                        let value = response?.ownReaction ?? 0
+                                        if value == 2 {
+                                            Image("TwoThumbsUp").renderingMode(.template).resizable().scaledToFit().frame(width: 28, height: 18).accessibilityHidden(true)
+                                        } else {
+                                            Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
+                                            if value == -2 { Image(systemName: "hand.thumbsdown") }
+                                        }
+                                        Text("Rate")
+                                    }
+                                }
+                            }.buttonStyle(FilmActionStyle(color: filmGreen, usesAccentText: true))
+                                .disabled(store.actionInFlight("reaction", id: String(id)))
+                                .accessibilityIdentifier("film.rate")
+                            Link("Trailer", destination: URL(string: film.trailerUrl ?? "") ?? URL(string: "https://www.themoviedb.org/movie/\(id)")!)
+                                .buttonStyle(FilmActionStyle(color: .blue))
+                            if let link = film.watchUrl, let url = URL(string: link), url.scheme == "https" {
+                                Link("Watch", destination: url).buttonStyle(FilmActionStyle(color: .red.opacity(0.8)))
+                            } else {
+                                Button("Watch") { showWatchInfo = true }
+                                    .buttonStyle(FilmActionStyle(color: .red.opacity(0.8)))
+                            }
+                        }.filmGlassGroup().padding(.horizontal, 12).padding(.bottom, 12)
+                        if let reactions = response?.reactions, !reactions.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Reactions").font(.subheadline.weight(.semibold))
+                                ForEach(reactions.prefix(3)) { reaction in
+                                    NavigationLink(value: Destination.profile(reaction.person.handle)) {
+                                        HStack {
+                                            Avatar(person: reaction.person, size: 28)
+                                            Text(reaction.person.name).fontWeight(.medium)
+                                            Text(reactionName(reaction.value)).foregroundStyle(filmSecondary)
+                                            Spacer()
+                                        }.font(.subheadline).foregroundStyle(filmText)
+                                    }
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                            Divider().overlay(filmBorder)
+                        }
+                        DisclosureGroup("Plot", isExpanded: $showPlot) {
+                            Text(film.overview?.isEmpty == false ? film.overview! : "No plot is available.")
+                                .font(.subheadline).foregroundStyle(filmSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                        }
+                        .font(.headline).padding(16)
+                        .animation(reduceMotion ? nil : FilmMotion.curve, value: showPlot)
+                        Divider().overlay(filmBorder)
+                        Button { showComments = true } label: {
+                            HStack {
+                                Text("Comment Board").font(.headline)
+                                if let count = response?.comments?.count { Text("(\(count))").foregroundStyle(filmSecondary) }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption)
+                            }.padding(16).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("film.comments")
+                        Divider().overlay(filmBorder)
+                        Button { store.recommend(film) } label: {
+                            Label {
+                                Text("Recommend to a follower")
+                            } icon: {
+                                Image(systemName: "paperplane").foregroundStyle(filmSecondaryAccent)
+                            }
+                            .font(.subheadline.weight(.medium)).padding(16)
+                        }
+                        .buttonStyle(FilmPressStyle())
+                        .accessibilityIdentifier("recommendation.fromFilm")
+                        if let url = shareURL(film) {
+                            ShareLink(item: url) {
+                                Label("Share film", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.weight(.medium)).padding(16)
+                            }
+                        }
+                    }
+                } else { FilmHeartbeat().padding(40) }
+            }
+        }
+        .navigationBarBackButtonHidden()
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showReactions, onDismiss: { store.presentPendingSignIn() }) {
+            NavigationStack {
+                ScrollView {
+                VStack(spacing: 12) {
+                    Text("What did you think?").font(.title3.weight(.semibold)).padding(.top, 12)
+                    if let recommendation = response?.recommendation,
+                       recommendation.person.handle != store.viewer?.handle {
+                        Toggle("Credit \(recommendation.person.name) for this pick", isOn: $creditRecommendation)
+                            .font(.subheadline).padding(.vertical, 4)
+                    }
+                    ForEach([2, 1, -1, -2], id: \.self) { value in
+                        Button {
+                            showReactions = false
+                            let creditedHandle = creditRecommendation ? response?.recommendation?.person.handle : nil
+                            guard store.requireSignIn(.react(id, value, creditedHandle), afterSheetDismissal: true) else { return }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            Task {
+                                var body: [String: Any] = ["action": "reaction", "filmId": id, "value": value]
+                                if let creditedHandle { body["credit"] = creditedHandle }
+                                await store.mutate(body)
+                            }
+                        } label: {
+                            HStack {
+                                if value == 2 {
+                                    Image("TwoThumbsUp").renderingMode(.template).resizable().scaledToFit().frame(width: 28, height: 18).accessibilityHidden(true)
+                                } else {
+                                    Image(systemName: value > 0 ? "hand.thumbsup" : "hand.thumbsdown")
+                                    if value == -2 { Image(systemName: "hand.thumbsdown") }
+                                }
+                                Text(reactionName(value).capitalized)
+                                Spacer()
+                                if response?.ownReaction == value { Image(systemName: "checkmark") }
+                            }.padding(14).background(filmPanel, in: RoundedRectangle(cornerRadius: 8))
+                        }.buttonStyle(.plain).accessibilityIdentifier("reaction.\(value)")
+                    }
+                    if response?.ownReaction != nil {
+                        Button("Remove reaction", role: .destructive) {
+                            showReactions = false
+                            Task { await store.mutate(["action": "reaction", "filmId": id, "value": NSNull()]) }
+                        }.padding(.top, 4)
+                    }
+                }.padding()
+                }
+                .navigationTitle("Your reaction").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showReactions = false } } }
+            }.presentationDetents([.medium, .large]).filmSheetSurface()
+        }
+        .sheet(isPresented: $showComments, onDismiss: { store.presentPendingSignIn() }) {
+            CommentsScreen(filmId: id, title: response?.film?.title ?? "Film").filmSheetSurface()
+        }
+        .alert("Watch", isPresented: $showWatchInfo) {
+            Button("OK") { }
+        } message: {
+            Text("Viewing options are unavailable for this film right now.")
+        }
+        .task(id: store.revision) { await load() }
+        .accessibilityIdentifier("screen.film")
+    }
+
+    func shareURL(_ film: Film) -> URL? {
+        guard let base = socialBaseURL else { return nil }
+        var components = URLComponents(url: base.appendingPathComponent("social/film/\(film.id)"), resolvingAgainstBaseURL: false)!
+        if let handle = store.viewer?.handle { components.queryItems = [URLQueryItem(name: "credit", value: handle)] }
+        return components.url
+    }
+}
+
+struct FilmActionStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let color: Color
+    var usesAccentText = false
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if #available(iOS 26.0, *) {
+            label(configuration)
+                .glassEffect(.regular.tint(color).interactive(), in: Capsule())
+        } else {
+            label(configuration)
+                .background(color.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+        }
+    }
+
+    private func label(_ configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 42)
+            .foregroundStyle(usesAccentText ? filmAccentText : .white)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.98 : 1))
+            .animation(reduceMotion ? nil : FilmMotion.curve, value: configuration.isPressed)
+    }
+}
+
+struct CommentsScreen: View {
+    let filmId: Int
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: FilmStore
+    @State private var comments: [FilmComment]?
+    @State private var text = ""
+    @State private var failure: String?
+    @State private var showingReport = false
+    @State private var selectedComment: FilmComment?
+
+    func load() async {
+        do {
+            let response = try await store.request(["view": "film", "filmId": String(filmId)])
+            guard !Task.isCancelled else { return }
+            comments = response.comments ?? []
+            failure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView {
+                    if let failure { ContentError(message: failure) { Task { await load() } } }
+                    else if let comments, comments.isEmpty {
+                        Text("Be the first to comment.").foregroundStyle(filmSecondary).padding(30)
+                    } else if let comments {
+                        LazyVStack(spacing: 0) {
+                            ForEach(comments) { comment in
+                                HStack(alignment: .top, spacing: 10) {
+                                    Avatar(person: comment.person, size: 34)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(comment.person.name).font(.subheadline.weight(.semibold))
+                                        Text(comment.text).font(.body)
+                                    }
+                                    Spacer()
+                                    Menu {
+                                        Button("Report comment", role: .destructive) {
+                                            selectedComment = comment
+                                            showingReport = true
+                                        }
+                                    } label: { Image(systemName: "ellipsis").padding(8) }
+                                    .accessibilityLabel("Options for \(comment.person.name)’s comment")
+                                }.padding(14)
+                                Divider().overlay(filmBorder)
+                            }
+                        }
+                    } else {
+                        FilmHeartbeat().padding(30)
+                    }
+                }
+                HStack(alignment: .bottom, spacing: 10) {
+                    TextField("Add a comment", text: $text, axis: .vertical)
+                        .lineLimit(1...4).padding(10)
+                        .filmGlassInput()
+                        .accessibilityIdentifier("comment.text")
+                    Button {
+                        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !clean.isEmpty else { return }
+                        guard store.requireSignIn(.comment(filmId, clean), afterSheetDismissal: true) else { dismiss(); return }
+                        Task {
+                            if await store.mutate(["action": "comment", "filmId": filmId, "text": clean]) {
+                                text = ""
+                            }
+                        }
+                    } label: {
+                        if store.actionInFlight("comment", id: String(filmId)) {
+                            FilmHeartbeat(size: 22)
+                        } else { Text("Post") }
+                    }
+                    .fontWeight(.semibold)
+                    .buttonStyle(FilmPressStyle())
+                    .disabled(store.actionInFlight("comment", id: String(filmId)) || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("comment.post")
+                }.padding(12)
+            }
+            .filmSurface()
+            .navigationTitle("Comment Board")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog("Report this comment?", isPresented: $showingReport) {
+                Button("Report", role: .destructive) {
+                    guard let selectedComment else { return }
+                    guard store.viewer != nil else { store.pending = .readProfile; dismiss(); return }
+                    Task { await store.mutate(["action": "report", "commentId": selectedComment.id]) }
+                }
+            }
+            .task(id: store.revision) { await load() }
+        }
+    }
+}
+
+struct ProfileScreen: View {
+    let handle: String
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var response: SocialResponse?
+    @State private var failure: String?
+    @State private var selected = "lineup"
+    @State private var editingLineup = false
+    @State private var peopleKind: PeopleKind?
+    @State private var selectedPersonAfterDismissal: String?
+
+    var own: Bool { store.viewer?.handle == handle }
+    func load() async {
+        do {
+            let result = try await store.request(["view": "profile", "handle": handle])
+            guard !Task.isCancelled else { return }
+            response = result
+            if let person = result.profile { store.personNames[handle] = person.name }
+            failure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                if let failure { ContentError(message: failure) { Task { await load() } } }
+                else if let person = response?.profile {
+                    HStack(spacing: 16) {
+                        Avatar(person: person, size: 76)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(person.name).font(.title3.weight(.semibold))
+                            Text("@\(person.handle)").font(.subheadline).foregroundStyle(filmSecondary)
+                            HStack(spacing: 14) {
+                                Button("\(person.followers ?? 0) followers") {
+                                    guard store.requireSignIn(.readProfile) else { return }
+                                    peopleKind = .followers
+                                }
+                                Button("\(person.following ?? 0) following") {
+                                    guard store.requireSignIn(.readProfile) else { return }
+                                    peopleKind = .following
+                                }
+                            }.font(.caption)
+                        }
+                        Spacer(minLength: 0)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                    if let shared = response?.shared, !shared.isEmpty, !own {
+                        Text("You both picked " + shared.prefix(2).map(\.title).joined(separator: " and "))
+                            .font(.caption).foregroundStyle(filmSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 10)
+                    }
+                    HStack(spacing: 12) {
+                        if own {
+                            Button { editingLineup = true } label: {
+                                Text("Edit lineup")
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(filmSecondaryAccent, lineWidth: 1.5))
+                            }
+                            .buttonStyle(FilmPressStyle())
+                            .accessibilityIdentifier("profile.edit")
+                        } else {
+                            Button {
+                                guard store.requireSignIn(.follow(handle)) else { return }
+                                Task { await store.mutate(["action": "follow", "handle": handle]) }
+                            } label: {
+                                if store.actionInFlight("follow", id: handle) {
+                                    FilmHeartbeat(size: 22)
+                                } else {
+                                    Text(response?.following == true ? "Following" : "Follow")
+                                }
+                            }
+                            .disabled(store.actionInFlight("follow", id: handle))
+                            .buttonStyle(FilmPressStyle())
+                            .accessibilityIdentifier("profile.follow")
+                        }
+                        if let base = socialBaseURL {
+                            ShareLink(item: base.appendingPathComponent("social/lineup/\(handle)")) {
+                                Label("Share", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                        Spacer()
+                    }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.bottom, 12)
+                    if own {
+                        Button { store.openRecommendationInbox() } label: {
+                            HStack {
+                                Label {
+                                    Text("Recommendations")
+                                } icon: {
+                                    Image(systemName: "tray").foregroundStyle(filmSecondaryAccent)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption)
+                            }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
+                        }
+                        .buttonStyle(FilmPressStyle())
+                        .accessibilityIdentifier("recommendation.openInbox")
+                    }
+                    Picker("Profile section", selection: $selected) {
+                        Text("Lineup").tag("lineup")
+                        Text("Thumbs up").tag("up")
+                        Text("Thumbs down").tag("down")
+                        Text("Activity").tag("activity")
+                    }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.bottom, 8)
+                        .animation(reduceMotion ? nil : FilmMotion.curve, value: selected)
+                    Group {
+                    if store.viewer == nil && selected != "lineup" {
+                        VStack(spacing: 12) {
+                            Text("Sign in to see \(person.name)’s activity.").foregroundStyle(filmSecondary)
+                            Button("Sign in") { _ = store.requireSignIn(.readProfile) }
+                                .buttonStyle(FilmPrimaryButtonStyle())
+                        }.padding(24)
+                    } else if selected == "lineup" {
+                        HStack {
+                            Text("Top 10 favorites").font(.headline)
+                            Spacer()
+                            Text("\(response?.lineup?.count ?? 0) of 10").font(.caption).foregroundStyle(filmSecondary)
+                        }.padding(.horizontal, 16).padding(.vertical, 8)
+                        if let lineup = response?.lineup, !lineup.isEmpty {
+                            LazyVStack(spacing: 0) {
+                                ForEach(Array(lineup.enumerated()), id: \.element.id) { index, film in
+                                    FilmRow(film: film, rank: index + 1, credit: handle)
+                                }
+                            }
+                        } else { Text("No films in this lineup yet.").foregroundStyle(filmSecondary).padding(24) }
+                    } else if selected == "activity" {
+                        if let feed = response?.feed, !feed.isEmpty {
+                            LazyVStack(spacing: 0) { ForEach(feed) { ActivityRow(item: $0) } }
+                        } else { Text("No activity yet.").foregroundStyle(filmSecondary).padding(24) }
+                    } else {
+                        let items = selected == "up" ? (response?.likes ?? []) : (response?.dislikes ?? [])
+                        if items.isEmpty { Text("No films here yet.").foregroundStyle(filmSecondary).padding(24) }
+                        else { LazyVStack(spacing: 0) { ForEach(items) { FilmRow(film: $0, credit: handle) } } }
+                    }
+                    }
+                    .id(selected)
+                    .transition(reduceMotion ? .identity : .opacity)
+                    .animation(reduceMotion ? nil : FilmMotion.curve, value: selected)
+                } else { FilmHeartbeat().padding(40) }
+            }.refreshable { await load() }
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: selected)
+        }
+        .navigationBarBackButtonHidden()
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $editingLineup) {
+            LineupEditor(films: response?.lineup ?? []).filmSheetSurface()
+        }
+        .sheet(item: $peopleKind, onDismiss: {
+            if let handle = selectedPersonAfterDismissal {
+                selectedPersonAfterDismissal = nil
+                store.path.append(.profile(handle))
+            }
+        }) { kind in
+            PeopleScreen(handle: handle, kind: kind) { selectedPersonAfterDismissal = $0 }.filmSheetSurface()
+        }
+        .task(id: "\(handle)-\(store.revision)") { await load() }
+        .accessibilityIdentifier("screen.profile")
+    }
+
+}
+
+enum PeopleKind: String, Identifiable {
+    case followers, following
+    var id: String { rawValue }
+}
+
+struct PeopleScreen: View {
+    let handle: String
+    let kind: PeopleKind
+    let onSelect: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: FilmStore
+    @State private var people: [Person]?
+    @State private var failure: String?
+
+    func load() async {
+        do {
+            let response = try await store.request(["view": "people", "handle": handle, "kind": kind.rawValue])
+            guard !Task.isCancelled else { return }
+            people = response.people ?? []
+            failure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let failure { ContentError(message: failure) { Task { await load() } } }
+                else if let people {
+                    if people.isEmpty {
+                        Text("No people here yet.").foregroundStyle(filmSecondary).padding(24)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(people) { person in
+                                Button {
+                                    onSelect(person.handle)
+                                    dismiss()
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Avatar(person: person)
+                                        VStack(alignment: .leading) {
+                                            Text(person.name).fontWeight(.medium).foregroundStyle(filmText)
+                                            Text("@\(person.handle)").font(.caption).foregroundStyle(filmSecondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(filmSecondary)
+                                    }.padding(14)
+                                }.buttonStyle(.plain)
+                                Divider().overlay(filmBorder)
+                            }
+                        }
+                    }
+                } else { FilmHeartbeat().padding(24) }
+            }
+            .filmSurface()
+            .navigationTitle(kind == .followers ? "Followers" : "Following")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .task { await load() }
+        }
+    }
+}
+
+struct FilmReplacement: Identifiable {
+    let filmId: Int
+    let lineup: [Film]
+    var id: Int { filmId }
+}
+
+struct ReplaceLineupScreen: View {
+    let replacement: FilmReplacement
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Choose a film to replace") {
+                    ForEach(Array(replacement.lineup.enumerated()), id: \.element.id) { index, film in
+                        Button {
+                            var films = replacement.lineup.map(\.id)
+                            films[index] = replacement.filmId
+                            saving = true
+                            Task {
+                                if await store.mutate(["action": "lineup", "filmIds": films]) { dismiss() }
+                                saving = false
+                            }
+                        } label: {
+                            HStack {
+                                Text("\(index + 1)").frame(width: 24)
+                                Poster(film: film, width: 34)
+                                Text(film.title)
+                            }.foregroundStyle(filmText)
+                        }.disabled(saving)
+                    }
+                }
+            }
+            .filmListSurface()
+            .navigationTitle("Lineup is full").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                if saving { ToolbarItem(placement: .confirmationAction) { FilmHeartbeat(size: 22) } }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+    }
+}
+
+struct LineupEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: FilmStore
+    @State var films: [Film]
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(Array(films.enumerated()), id: \.element.id) { index, film in
+                    HStack {
+                        Text("\(index + 1)").font(.headline.monospacedDigit()).frame(width: 25)
+                        Poster(film: film, width: 36)
+                        Text(film.title)
+                    }
+                }
+                .onMove { indices, destination in films.move(fromOffsets: indices, toOffset: destination) }
+                .onDelete { indices in films.remove(atOffsets: indices) }
+            }
+            .filmListSurface()
+            .disabled(saving)
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Edit lineup")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        saving = true
+                        Task {
+                            do {
+                                _ = try await store.request(body: ["action": "lineup", "filmIds": films.map(\.id)])
+                                store.revision += 1
+                                dismiss()
+                            } catch { store.error = error.localizedDescription; saving = false }
+                        }
+                    } label: {
+                        if saving { FilmHeartbeat(size: 22) }
+                        else { Text("Save") }
+                    }.disabled(saving).accessibilityIdentifier("lineup.save")
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+    }
+}
+
+struct RecommendationPoster: View {
+    let media: RecommendationMedia
+    var width: CGFloat = 48
+
+    var body: some View {
+        Poster(film: Film(id: media.id, title: media.title, year: media.year, posterUrl: media.posterUrl,
+                          overview: nil, director: nil, runtime: nil, trailerUrl: nil, watchUrl: nil, recommendedBy: nil),
+               width: width)
+    }
+}
+
+struct RecommendationInboxScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var recommendations: [PrivateRecommendation]?
+    @State private var failure: String?
+    @State private var showingComposer = false
+
+    private func load() async {
+        do {
+            let result = try await store.request(["view": "recommendationInbox"])
+            guard !Task.isCancelled else { return }
+            recommendations = result.recommendations ?? []
+            failure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = error.localizedDescription
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let failure {
+                    ContentError(message: failure) { Task { await load() } }
+                } else if let recommendations {
+                    if recommendations.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "tray").font(.title).foregroundStyle(filmSecondary)
+                            Text("No recommendations yet").font(.headline)
+                            Text("Films and TV recommended by people you follow will appear here.")
+                                .font(.subheadline).foregroundStyle(filmSecondary).multilineTextAlignment(.center)
+                        }.padding(28)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(recommendations) { recommendation in
+                                NavigationLink {
+                                    RecommendationDetail(media: recommendation.media, sender: recommendation.sender) {
+                                        store.filmAfterInbox = recommendation.media.id
+                                        dismiss()
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        RecommendationPoster(media: recommendation.media)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(recommendation.media.title).font(.body.weight(.medium))
+                                            Text("From \(recommendation.sender.name)").font(.subheadline).foregroundStyle(filmSecondary)
+                                            Text(recommendation.media.mediaType == "tv" ? "TV" : "Film")
+                                                .font(.caption).foregroundStyle(filmSecondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(filmSecondary)
+                                    }.padding(14).foregroundStyle(filmText).background(filmPanel)
+                                }
+                                .buttonStyle(FilmPressStyle())
+                                .accessibilityIdentifier("recommendation.item.\(recommendation.id)")
+                                Divider().overlay(filmBorder)
+                            }
+                        }
+                    }
+                } else {
+                    FilmHeartbeat().padding(30)
+                }
+            }
+            .filmSurface()
+            .refreshable { await load() }
+            .navigationTitle("Recommendations").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showingComposer = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("New recommendation")
+                        .accessibilityIdentifier("recommendation.new")
+                }
+            }
+            .sheet(isPresented: $showingComposer) { RecommendationComposer(initialMedia: nil).filmSheetSurface() }
+            .task(id: store.revision) { await load() }
+        }
+        .accessibilityIdentifier("recommendation.inbox")
+    }
+}
+
+struct RecommendationDetail: View {
+    let media: RecommendationMedia
+    let sender: Person
+    let openFilm: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            RecommendationPoster(media: media, width: 190).padding(.top, 20)
+            Text(media.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+            Text([media.mediaType == "tv" ? "TV" : "Film", media.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
+                .font(.subheadline).foregroundStyle(filmSecondary)
+            Text("Recommended by \(sender.name)").font(.subheadline)
+            if media.mediaType == "movie" {
+                Button("Open film", action: openFilm).buttonStyle(FilmPrimaryButtonStyle())
+            } else if media.mediaType == "tv", media.id > 0,
+                      let url = URL(string: "https://www.themoviedb.org/tv/\(media.id)") {
+                Link("View TV series on TMDB", destination: url).padding(.top, 4)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity).padding(.horizontal, 20).filmSurface()
+        .navigationTitle(media.mediaType == "tv" ? "TV" : "Film").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct RecommendationComposer: View {
+    let initialMedia: RecommendationMedia?
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var mediaType: String
+    @State private var selectedMedia: RecommendationMedia?
+    @State private var recipient: String?
+    @State private var recipients: [Person]?
+    @State private var recipientsFailure: String?
+    @State private var query = ""
+    @State private var results: [RecommendationMedia]?
+    @State private var searchFailure: String?
+    @State private var searching = false
+    @State private var generation = 0
+    @State private var sending = false
+    @State private var sentMessage: String?
+    @State private var sendFailure: String?
+
+    init(initialMedia: RecommendationMedia?) {
+        self.initialMedia = initialMedia
+        _selectedMedia = State(initialValue: initialMedia)
+        _mediaType = State(initialValue: initialMedia?.mediaType ?? "movie")
+    }
+
+    private func loadRecipients() async {
+        do {
+            let result = try await store.request(["view": "recommendationRecipients"])
+            guard !Task.isCancelled else { return }
+            recipients = result.people ?? []
+            recipientsFailure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            recipientsFailure = error.localizedDescription
+        }
+    }
+
+    private func search() async {
+        generation += 1
+        let current = generation
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kind = mediaType
+        results = nil
+        searchFailure = nil
+        guard term.count >= 2 else { searching = false; return }
+        searching = true
+        defer { if generation == current { searching = false } }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            let result = try await store.request(["view": "recommendationSearch", "kind": kind, "q": term])
+            guard generation == current, !Task.isCancelled else { return }
+            results = result.media ?? []
+        } catch {
+            guard generation == current, !Task.isCancelled else { return }
+            searchFailure = error.localizedDescription
+        }
+    }
+
+    private func send() async {
+        guard !sending, let selectedMedia, let recipient else { return }
+        sending = true
+        defer { sending = false }
+        do {
+            let result = try await store.request(body: ["action": "sendRecommendation", "handle": recipient,
+                                                        "mediaType": selectedMedia.mediaType, "mediaId": selectedMedia.id])
+            sentMessage = result.message ?? "Recommendation sent."
+            sendFailure = nil
+        } catch { sendFailure = error.localizedDescription }
+    }
+
+    @ViewBuilder private var recipientsSection: some View {
+        Section("Choose a follower") {
+            if let recipientsFailure {
+                Text(recipientsFailure).font(.footnote).foregroundStyle(filmSecondary)
+                Button("Try again") { Task { await loadRecipients() } }
+            } else if let recipients {
+                if recipients.isEmpty {
+                    Text("Your followers will appear here when they join you.").foregroundStyle(filmSecondary)
+                } else {
+                    Picker("Send to", selection: $recipient) {
+                        Text("Choose a follower").tag(nil as String?)
+                        ForEach(recipients) { person in
+                            Text("\(person.name) (@\(person.handle))").tag(person.handle as String?)
+                        }
+                    }.accessibilityIdentifier("recommendation.recipient")
+                }
+            } else { FilmHeartbeat(size: 26) }
+        }
+    }
+
+    @ViewBuilder private var searchResults: some View {
+        if let searchFailure {
+            Text(searchFailure).font(.footnote).foregroundStyle(filmSecondary)
+            Button("Try again") { Task { await search() } }
+        } else if searching {
+            FilmHeartbeat(size: 26)
+        } else if let results {
+            if results.isEmpty {
+                Text("No results found.").foregroundStyle(filmSecondary)
+            } else {
+                ForEach(results) { media in
+                    Button {
+                        selectedMedia = media
+                        query = ""
+                        self.results = nil
+                    } label: {
+                        HStack(spacing: 10) {
+                            RecommendationPoster(media: media, width: 34)
+                            VStack(alignment: .leading) {
+                                Text(media.title).foregroundStyle(filmText)
+                                if let year = media.year {
+                                    Text(String(year)).font(.caption).foregroundStyle(filmSecondary)
+                                }
+                            }
+                        }
+                    }.accessibilityIdentifier("recommendation.media.\(media.mediaType).\(media.id)")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var mediaSection: some View {
+        Section("Choose a film or TV series") {
+            if let selectedMedia {
+                HStack(spacing: 12) {
+                    RecommendationPoster(media: selectedMedia, width: 38)
+                    VStack(alignment: .leading) {
+                        Text(selectedMedia.title).fontWeight(.medium)
+                        Text(selectedMedia.mediaType == "tv" ? "TV" : "Film")
+                            .font(.caption).foregroundStyle(filmSecondary)
+                    }
+                    Spacer()
+                    Button("Change") { self.selectedMedia = nil }
+                }.accessibilityIdentifier("recommendation.selectedMedia")
+            } else {
+                Picker("Type", selection: $mediaType) {
+                    Text("Films").tag("movie")
+                    Text("TV").tag("tv")
+                }.pickerStyle(.segmented)
+                TextField(mediaType == "tv" ? "Search TV" : "Search films", text: $query)
+                    .autocorrectionDisabled().accessibilityIdentifier("recommendation.search")
+                searchResults
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let sentMessage {
+                    Section {
+                        Label(sentMessage, systemImage: "checkmark.circle")
+                            .foregroundStyle(filmLinkColor)
+                    }
+                } else {
+                    recipientsSection
+                    mediaSection
+                    if let sendFailure {
+                        Section { Text(sendFailure).foregroundStyle(filmSecondary) }
+                    }
+                    Section {
+                        Button { Task { await send() } } label: {
+                            if sending { FilmHeartbeat(size: 24) }
+                            else { Text("Send recommendation") }
+                        }
+                        .disabled(sending || selectedMedia == nil || recipient == nil)
+                        .accessibilityIdentifier("recommendation.send")
+                    }
+                }
+            }
+            .filmListSurface()
+            .navigationTitle("Recommend").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(sentMessage == nil ? "Cancel" : "Done") { dismiss() }.disabled(sending)
+                }
+            }
+            .task { await loadRecipients() }
+            .task(id: "\(mediaType):\(query)") { await search() }
+        }
+        .interactiveDismissDisabled(sending)
+    }
+}
+
+struct RestrictedProfileScreen: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark").font(.largeTitle)
+            Text("Profile unavailable").font(.title3.weight(.semibold))
+            Text("Your profile is currently unavailable. Open Settings to contact support, sign out, or delete your account.")
+                .foregroundStyle(filmSecondary).multilineTextAlignment(.center)
+        }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct GuestProfileScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            VStack(spacing: 12) {
+                Image("FilmPulseMark").resizable().scaledToFit().frame(width: 64, height: 64)
+                Text("Your films. Your lineup.").font(.title3.weight(.semibold))
+                Text("Sign in to share your favorites and follow people you know.").foregroundStyle(filmSecondary).multilineTextAlignment(.center)
+                Button("Sign in") { store.pending = .profile; store.showAuth = true }
+                    .buttonStyle(FilmPrimaryButtonStyle()).accessibilityIdentifier("guest.signin")
+                Button("Recommendations") { store.openRecommendationInbox() }
+                    .foregroundStyle(filmSecondaryAccent)
+                    .accessibilityIdentifier("recommendation.openInbox")
+            }.padding(30)
+            Spacer()
+        }
+    }
+}
+
+struct WelcomeScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    var body: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image("FilmPulseMark").resizable().scaledToFit().frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 14))
+            Text("FilmPulse").font(.largeTitle.weight(.bold)).foregroundStyle(filmLinkColor)
+            Text("Find films through friends.").font(.title2.weight(.semibold)).multilineTextAlignment(.center).padding(.top, 8)
+            Text("Follow people, share what you think, and put your ten favorite films in your lineup.")
+                .multilineTextAlignment(.center).foregroundStyle(filmSecondary).padding(.horizontal, 28)
+            Spacer()
+            Button("Get started") {
+                UserDefaults.standard.set(true, forKey: "hasSeenWelcome")
+                store.startAuthAfterWelcome = true
+                store.showWelcome = false
+            }.buttonStyle(FilmPrimaryButtonStyle()).controlSize(.large).accessibilityIdentifier("welcome.getStarted")
+            Button("Explore films") {
+                UserDefaults.standard.set(true, forKey: "hasSeenWelcome")
+                store.showWelcome = false
+            }.accessibilityIdentifier("welcome.explore")
+            if let base = socialBaseURL {
+                Link("Privacy policy", destination: base.appendingPathComponent("social/privacy"))
+                    .font(.footnote).foregroundStyle(filmSecondaryAccent).padding(.bottom, 16)
+            }
+        }.frame(maxWidth: .infinity).interactiveDismissDisabled()
+    }
+}
+
+struct AuthenticationScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                if store.needsProfile {
+                    Text("Create your profile").font(.title2.weight(.semibold)).padding(.top, 30)
+                    Text("Choose a name and username so friends can find you.").foregroundStyle(filmSecondary).multilineTextAlignment(.center)
+                    TextField("Name", text: $store.profileName)
+                        .textContentType(.name).textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("auth.name")
+                    TextField("Username", text: $store.profileHandle)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textFieldStyle(.roundedBorder).accessibilityIdentifier("auth.handle")
+                    Button("Create profile") { Task { await store.createProfile() } }
+                        .buttonStyle(FilmPrimaryButtonStyle()).controlSize(.large)
+                        .disabled(store.busy || store.profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.profileHandle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("auth.createProfile")
+                } else if store.showEmail {
+                    Text(store.codeSent ? "Check your email" : "Continue with email")
+                        .font(.title2.weight(.semibold)).padding(.top, 30)
+                    Text(usesLocalFixtures
+                         ? (store.codeSent ? "Local demo code: 112233. No email is sent." : "Choose a demo account. No email is sent.")
+                         : (store.codeSent ? "Enter the code sent to \(store.email)." : "We'll send you a sign-in code."))
+                        .foregroundStyle(filmSecondary).multilineTextAlignment(.center)
+                    if store.codeSent {
+                        TextField("Code", text: $store.code)
+                            .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                            .textFieldStyle(.roundedBorder).accessibilityIdentifier("auth.code")
+                        Button("Continue") { Task { await store.verifyCode() } }
+                            .buttonStyle(FilmPrimaryButtonStyle()).controlSize(.large).disabled(store.busy || store.code.isEmpty)
+                            .accessibilityIdentifier("auth.verify")
+                        Button("Use a different email") { store.codeSent = false; store.code = "" }
+                        Button("Resend code") { Task { await store.sendCode() } }.disabled(store.busy)
+                    } else {
+                        if usesLocalFixtures {
+                            HStack {
+                                Button("Julian demo") { store.email = "julian@example.test" }
+                                Button("Maya demo") { store.email = "maya@example.test" }
+                            }.font(.subheadline)
+                        }
+                        TextField("Email", text: $store.email)
+                            .keyboardType(.emailAddress).textContentType(.emailAddress)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .textFieldStyle(.roundedBorder).accessibilityIdentifier("auth.email")
+                        Button("Send code") { Task { await store.sendCode() } }
+                            .buttonStyle(FilmPrimaryButtonStyle()).controlSize(.large).disabled(store.busy || store.email.isEmpty)
+                            .accessibilityIdentifier("auth.sendCode")
+                    }
+                } else {
+                    Image("FilmPulseMark").resizable().scaledToFit().frame(width: 60, height: 60).padding(.top, 28)
+                    Text("Welcome to FilmPulse").font(.title2.weight(.semibold))
+                    Text("Share your favorites and find films through friends.").foregroundStyle(filmSecondary).multilineTextAlignment(.center)
+                    if !usesLocalFixtures && !(Bundle.main.object(forInfoDictionaryKey: "FilmPulseAppleSignInEntitlements") as? String ?? "").isEmpty {
+                        SignInWithAppleButton(.continue) { request in
+                            store.configureApple(request)
+                        } onCompletion: { result in
+                            Task { await store.finishApple(result) }
+                        }.signInWithAppleButtonStyle(.black).frame(height: 48).disabled(store.busy).accessibilityIdentifier("auth.apple")
+                    } else if !usesLocalFixtures {
+                        Text("Apple sign-in is unavailable in this build.")
+                            .font(.caption).foregroundStyle(filmSecondary)
+                    }
+                    Button { Task { await store.signInWithGoogle() } } label: {
+                        Label("Continue with Google", systemImage: "person.crop.circle")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .filmGlassInput()
+                    .buttonStyle(FilmPressStyle())
+                    .disabled(store.busy || store.googleAvailable != true)
+                    .accessibilityIdentifier("auth.google")
+                    if store.googleAvailable == false {
+                        Text("Google sign-in is unavailable right now.")
+                            .font(.caption).foregroundStyle(filmSecondary)
+                    }
+                    Button("Continue with email") { store.showEmail = true }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .filmGlassPrimaryBackground().foregroundStyle(filmAccentText)
+                        .fontWeight(.semibold).buttonStyle(FilmPressStyle())
+                        .accessibilityIdentifier("auth.emailOption")
+                }
+                if store.busy { FilmHeartbeat(size: 30) }
+                Spacer()
+            }.padding(.horizontal, 25)
+                .filmSurface()
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: store.showEmail)
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: store.codeSent)
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: store.needsProfile)
+                .navigationTitle("Sign in").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            store.pending = nil
+                            store.showEmail = false
+                            store.codeSent = false
+                            if store.needsProfile {
+                                Task { await store.signOut() }
+                                store.needsProfile = false
+                            }
+                            dismiss()
+                        }.disabled(store.busy)
+                    }
+                }
+        }
+        .interactiveDismissDisabled(store.busy)
+        .presentationDetents([.large])
+        .task { await store.checkGoogleAvailability() }
+    }
+}
+
+struct SettingsScreen: View {
+    @AppStorage("filmpulseAppearance") private var appearance = "light"
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmDelete = false
+    @State private var showingDeletion = false
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Appearance") {
+                    Picker("Appearance", selection: $appearance) {
+                        Text("Light").tag("light")
+                        Text("Dark").tag("dark")
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings.appearance")
+                }
+                if let viewer = store.viewer {
+                    LabeledContent("Username", value: "@\(viewer.handle)")
+                }
+                if let base = socialBaseURL {
+                    Link("Privacy", destination: base.appendingPathComponent("social/privacy"))
+                    Link("Contact support", destination: base.appendingPathComponent("social/support"))
+                }
+                if store.session != nil {
+                    Button {
+                        Task { if await store.signOut() { dismiss() } }
+                    } label: {
+                        HStack {
+                            Text("Sign out")
+                            Spacer()
+                            if store.busy { FilmHeartbeat(size: 22) }
+                        }
+                    }.disabled(store.busy)
+                    Button("Delete account", role: .destructive) { confirmDelete = true }
+                }
+                Section("Movie data") {
+                    Link(destination: URL(string: "https://www.themoviedb.org")!) {
+                        Image("TMDBMark").resizable().scaledToFit()
+                            .frame(width: 90, height: 28, alignment: .leading)
+                            .accessibilityLabel("The Movie Database")
+                    }
+                    Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                        .font(.footnote).foregroundStyle(filmSecondary)
+                    Link("U.S. availability data from JustWatch", destination: URL(string: "https://www.justwatch.com")!)
+                        .font(.footnote)
+                }
+            }
+            .filmListSurface()
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog("Delete your account and FilmPulse data?", isPresented: $confirmDelete) {
+                Button("Continue", role: .destructive) { showingDeletion = true }
+            }
+            .sheet(isPresented: $showingDeletion) { DeleteAccountScreen().filmSheetSurface() }
+        }
+        .preferredColorScheme(appearance == "dark" ? .dark : .light)
+    }
+}
+
+struct DeleteAccountScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+    @State private var code = ""
+    @State private var sent = false
+    @State private var busy = false
+    @State private var deletionMethod: String?
+    @State private var loadingMethod = true
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Confirm your account").font(.title2.weight(.semibold))
+                Text("Confirm with the sign-in method you used for FilmPulse.")
+                    .foregroundStyle(filmSecondary)
+                if loadingMethod {
+                    FilmHeartbeat(size: 30)
+                } else if deletionMethod == "google" {
+                    Button("Continue with Google") {
+                        Task { if await store.deleteGoogleAccount() { dismiss() } }
+                    }.buttonStyle(FilmPrimaryButtonStyle()).disabled(store.busy)
+                } else if deletionMethod != nil {
+                if !usesLocalFixtures {
+                    SignInWithAppleButton(.continue) { request in
+                        store.configureApple(request)
+                    } onCompletion: { result in
+                        Task {
+                            if await store.deleteAppleAccount(result) { dismiss() }
+                        }
+                    }.signInWithAppleButtonStyle(.black).frame(height: 48)
+                }
+                Text(usesLocalFixtures ? "Confirm by email" : "Or confirm by email")
+                    .font(.subheadline.weight(.semibold))
+                TextField("Email", text: $email)
+                    .keyboardType(.emailAddress).textContentType(.emailAddress)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder).disabled(sent)
+                if sent {
+                    TextField("Code", text: $code).keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode).textFieldStyle(.roundedBorder)
+                    Button("Delete account", role: .destructive) {
+                        busy = true
+                        Task {
+                            if await store.deleteAccount(email: email.trimmingCharacters(in: .whitespacesAndNewlines), code: code) {
+                                dismiss()
+                            }
+                            busy = false
+                        }
+                    }.disabled(busy || code.isEmpty)
+                } else {
+                    Button("Send code") {
+                        busy = true
+                        Task {
+                            do {
+                                _ = try await store.request(body: ["action": "emailCode", "email": email.trimmingCharacters(in: .whitespacesAndNewlines)])
+                                sent = true
+                            } catch { store.error = error.localizedDescription }
+                            busy = false
+                        }
+                    }.buttonStyle(FilmPrimaryButtonStyle()).disabled(busy || email.isEmpty)
+                }
+                if busy { FilmHeartbeat(size: 30) }
+                }
+                Spacer()
+            }.padding(20)
+                .filmSurface()
+                .task {
+                    do {
+                        let result = try await store.request(["view": "session"])
+                        if let method = result.accountDeletionMethod, ["apple", "google", "email"].contains(method) {
+                            deletionMethod = method
+                        } else if usesLocalFixtures {
+                            deletionMethod = "email"
+                        } else {
+                            throw ClientError.server("Unable to confirm your account sign-in method. Please try again.")
+                        }
+                    } catch { store.error = error.localizedDescription }
+                    loadingMethod = false
+                }
+                .navigationTitle("Delete account").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}

@@ -30,5 +30,6 @@ coverage/
 # IDE & misc
 .DS_Store
 .vscode/
+xcuserdata/
 .vercel
 .filmpulse-data/
