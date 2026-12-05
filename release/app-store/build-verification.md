@@ -1,5 +1,15 @@
 # FilmPulse 1.0 build verification
 
+## Build 3 profile photos
+
+Xcode archived and signed build 3 for `me.thomasdevito.filmpulse`. The archived app uses `https://getfilmpulse.vercel.app`, passes strict signature verification, and includes the privacy declaration for selected profile photos.
+
+On an iPhone 17 Pro simulator running iOS 26.2, the system photo picker uploaded a synthetic image to an isolated fixture account. The app displayed the same picture after relaunch and sign-in. A separate browser test verified replacement and reload. The hosted database passed a rolled-back test of saving, replacing and deleting a disposable account’s picture. The release still needs an upload to TestFlight for physical-device verification.
+
+To repeat the picker test, import a new synthetic image with `xcrun simctl addmedia` on a fresh iPhone 17 Pro simulator running iOS 26.2. Start a fresh local social fixture on a loopback port other than 3100. Set `FILMPULSE_UI_TEST_ENDPOINT` to that origin and set both `FILMPULSE_UI_TEST_MUTATIONS` and `FILMPULSE_UI_TEST_SEEDED_AVATAR` to `1` in the test runner environment. Run `testLocalProfilePhotoPersists` with that simulator in portrait.
+
+## Build 1
+
 Local release verification, December 3, 2026.
 
 | Check | Observed result |

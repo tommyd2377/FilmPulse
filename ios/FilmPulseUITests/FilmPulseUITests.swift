@@ -234,6 +234,50 @@ final class FilmPulseUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Recommendation sent."].waitForExistence(timeout: 10))
     }
 
+    func testLocalProfilePhotoPersists() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_MUTATIONS"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_SEEDED_AVATAR"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated, disposable fixture service and a seeded simulator photo.")
+        }
+
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        let signInButton = app.buttons["guest.signin"]
+        XCTAssertTrue(signInButton.waitForExistence(timeout: 10))
+        signInButton.tap()
+        signIn("julian@example.test", in: app)
+
+        let photo = app.buttons["profile.changePhoto"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 15))
+        XCTAssertEqual(photo.value as? String, "No profile picture")
+        photo.tap()
+        // The system picker runs out of process and does not expose its grid
+        // as cells to this test. The seeded image is the most recent photo.
+        sleep(3)
+        XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.43)).tap()
+        let uploaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Profile picture set"), object: photo)
+        XCTAssertEqual(XCTWaiter.wait(for: [uploaded], timeout: 20), .completed)
+        sleep(2)
+        attach("Uploaded profile photo", of: app)
+        app.terminate()
+
+        let reopened = launch()
+        reopened.buttons["tab.profile"].tap()
+        let reopenSignIn = reopened.buttons["guest.signin"]
+        XCTAssertTrue(reopenSignIn.waitForExistence(timeout: 10))
+        reopenSignIn.tap()
+        signIn("julian@example.test", in: reopened)
+        let restoredPhoto = reopened.buttons["profile.changePhoto"]
+        XCTAssertTrue(restoredPhoto.waitForExistence(timeout: 15))
+        XCTAssertEqual(restoredPhoto.value as? String, "Profile picture set")
+        sleep(2)
+        attach("Profile photo after reopening", of: reopened)
+    }
+
     func testZLocalPrivacyAndAccountDeletion() throws {
         guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_MUTATIONS"] == "1",
               ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
