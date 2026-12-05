@@ -5,7 +5,7 @@ import { useTheme } from "next-themes"
 import { flushSync } from "react-dom"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { faApple, faGoogle } from "@fortawesome/free-brands-svg-icons"
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, CircleUserRound, Clapperboard, Home, MessageCircle, MoreHorizontal, Search, Settings, Share2, ThumbsDown, ThumbsUp, Users, X } from "lucide-react"
+import { ArrowLeft, Camera, Check, ChevronDown, ChevronRight, ChevronUp, CircleUserRound, Clapperboard, Home, MessageCircle, MoreHorizontal, Search, Settings, Share2, ThumbsDown, ThumbsUp, Users, X } from "lucide-react"
 import "./social.css"
 
 type Film = { id: number; title: string; year: number | null; posterUrl: string | null; overview?: string; director?: string; runtime?: number; trailerUrl?: string; watchUrl?: string; recommendedBy?: Person[] }
@@ -77,9 +77,69 @@ function Poster({ film, className = "" }: { film: Film; className?: string }) {
   </span>
 }
 function Avatar({ person }: { person: Person }) {
-  const [failed, setFailed] = useState(false)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const avatarUrl = safeWebUrl(person.avatarUrl)
-  return <span className="social-avatar">{avatarUrl && !failed ? <img src={avatarUrl} alt="" onError={() => setFailed(true)} /> : person.name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</span>
+  return <span className="social-avatar">{avatarUrl && avatarUrl !== failedUrl ? <img src={avatarUrl} alt="" onError={() => setFailedUrl(avatarUrl)} /> : person.name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</span>
+}
+
+async function prepareProfilePhoto(file: File): Promise<Blob> {
+  if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) throw new Error("Choose an image smaller than 20 MB.")
+  const imageUrl = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = imageUrl
+    await image.decode()
+    const side = Math.min(image.naturalWidth, image.naturalHeight)
+    if (!side) throw new Error("This image could not be opened.")
+    const canvas = document.createElement("canvas")
+    canvas.width = 512
+    canvas.height = 512
+    const context = canvas.getContext("2d")
+    if (!context) throw new Error("This image could not be prepared.")
+    context.fillStyle = "#fff"
+    context.fillRect(0, 0, 512, 512)
+    context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, 512, 512)
+    const photo = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82))
+    if (!photo || photo.type !== "image/jpeg" || photo.size > 512 * 1024) throw new Error("This image could not be prepared. Try another photo.")
+    return photo
+  } catch (reason) {
+    if (reason instanceof Error && reason.message.startsWith("This image")) throw reason
+    throw new Error("This image could not be opened. Try another photo.")
+  } finally {
+    URL.revokeObjectURL(imageUrl)
+  }
+}
+
+function EditableAvatar({ person, onUpdated }: { person: Person; onUpdated: (person: Person) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState("")
+  async function upload(file?: File) {
+    if (!file || uploading) return
+    setUploading(true)
+    setError("")
+    try {
+      const photo = await prepareProfilePhoto(file)
+      const response = await fetch("/api/social/avatar", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: photo })
+      const result = await response.json() as Envelope
+      if (!response.ok || result.error || !result.viewer) throw new Error(result.error || "Could not save your photo. Please try again.")
+      onUpdated(result.viewer)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save your photo. Please try again.")
+    } finally {
+      setUploading(false)
+      if (input.current) input.current.value = ""
+    }
+  }
+  return <div className="social-profile-photo">
+    <button type="button" className="social-profile-photo-button" aria-label={person.avatarUrl ? "Change profile photo" : "Add profile photo"} disabled={uploading} onClick={() => input.current?.click()}>
+      <Avatar person={person} />
+      <span className="social-profile-photo-camera"><Camera size={15} aria-hidden="true" /></span>
+    </button>
+    <input ref={input} className="social-sr-only" type="file" accept="image/*" tabIndex={-1} onChange={event => void upload(event.target.files?.[0])} />
+    {uploading && <Heartbeat compact label="Saving profile photo" />}
+    {error && <span className="social-profile-photo-error" role="alert">{error}</span>}
+  </div>
 }
 function elapsed(value: string): string {
   const minutes = Math.floor((Date.now() - Date.parse(value)) / 60000)
@@ -607,7 +667,7 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
         {!loading && !error && location.view === "popular" && <><div className="social-segment" aria-label="Popular films">{([["top", "Top 25"], ["theaters", "Theaters"], ["friends", "Friends’ Picks"]] as const).map(([key, name]) => <button key={key} onClick={() => setPopularKind(key)} aria-pressed={popularKind === key}>{name}</button>)}</div>{(data.films || []).length ? (data.films || []).map((film, index) => filmRow(film, popularKind === "top" ? index + 1 : undefined)) : <div className="social-empty">{popularKind === "friends" ? viewer ? "Films your friends love will appear here." : <><p>Sign in to see films your friends love.</p><button onClick={() => { setPending(null); setAuthStep(needsProfile ? "profile" : "email"); setModal("auth") }}>Sign in</button></> : "No films to show right now."}</div>}<p className="social-attribution">Film data provided by TMDB.</p></>}
         {!error && location.view === "search" && <><div className="social-segment" aria-label="Search category"><button aria-pressed={searchKind === "films"} onClick={() => { if (searchKind !== "films") { setLoading(true); setSearchKind("films") } }}>Films</button><button aria-pressed={searchKind === "users"} onClick={() => { if (searchKind !== "users") { setLoading(true); setSearchKind("users") } }}>Users</button></div><label className="social-search"><Search size={20} /><input value={query} onChange={event => { setLoading(true); setQuery(event.target.value) }} placeholder={searchKind === "films" ? "Search films" : "Search users"} aria-label={searchKind === "films" ? "Search films" : "Search users"} type="search" /></label>{loading && <Heartbeat label="Searching" />}{!loading && (query.trim() ? searchKind === "films" ? (data.films || []).map(film => filmRow(film)) : (data.people || []).map(personRow) : <p className="social-empty">Search {searchKind === "films" ? "for a film by title." : "for someone by name or username."}</p>)}{!loading && query.trim() && !(searchKind === "films" ? data.films?.length : data.people?.length) && <p className="social-empty">No results found.</p>}</>}
         {!loading && !error && location.view === "profile" && !viewer && !location.handle && <div className="social-empty"><p>Sign in to build your Lineup and share your favorite films.</p><button onClick={() => { setPending(null); setAuthStep(needsProfile ? "profile" : "email"); setModal("auth") }}>Sign in</button></div>}
-        {!loading && !error && location.view === "profile" && data.profile && <><div className="social-profile"><Avatar person={data.profile} /><div className="social-profile-details"><strong>{data.profile.name}</strong><span>@{data.profile.handle}</span><div className="social-counts"><button onClick={() => openPeople("followers")}><Users size={15} /> {data.profile.followers ?? 0} followers</button><button onClick={() => openPeople("following")}>{data.profile.following ?? 0} following</button></div></div><div className="social-profile-actions">{ownProfile ? <button className="social-button outline social-edit-lineup" onClick={() => navigate({ view: "edit", handle: data.profile?.handle })}>Edit Lineup</button> : <button className="social-button primary" disabled={working} onClick={() => requestAction({ action: "follow", handle: data.profile!.handle, value: !data.following })}>{working ? <Heartbeat compact label="Updating follow" /> : data.following ? "Following" : "Follow"}</button>}<button className="social-icon-button dark-icon" aria-label="Share Lineup" onClick={() => void share(`/social/lineup/${encodeURIComponent(data.profile!.handle)}`)}><Share2 size={19} /></button></div></div>{ownProfile && <button className="social-setting social-recommend-inbox" onClick={() => navigate({ view: "recommendations" })}>Private recommendations <ChevronRight size={18} /></button>}{!ownProfile && !!data.shared?.length && <div className="social-shared">You both chose {data.shared.map(film => film.title).join(", ")}.</div>}<div className="social-segment" aria-label="Profile sections"><button aria-pressed={profileTab === "lineup"} onClick={() => chooseProfileTab("lineup")}>Lineup</button><button aria-label="Thumbs up films" aria-pressed={profileTab === "likes"} onClick={() => chooseProfileTab("likes")}><ThumbsUp size={19} /></button><button aria-label="Thumbs down films" aria-pressed={profileTab === "dislikes"} onClick={() => chooseProfileTab("dislikes")}><ThumbsDown size={19} /></button><button aria-pressed={profileTab === "activity"} onClick={() => chooseProfileTab("activity")}>Activity</button></div><div className="social-section-title"><strong>{profileTab === "lineup" ? "Top 10 favorites" : profileTab === "likes" ? "Thumbs up" : profileTab === "dislikes" ? "Thumbs down" : "Activity"}</strong>{profileTab === "lineup" && <span>{(data.lineup || []).length} of 10</span>}</div>{profileTab === "lineup" ? (data.lineup || []).map((film, index) => filmRow(film, index + 1, data.profile?.handle)) : profileTab === "activity" ? feed(data.feed || []) : (profileTab === "likes" ? data.likes || [] : data.dislikes || []).length ? (profileTab === "likes" ? data.likes || [] : data.dislikes || []).map(film => filmRow(film)) : <p className="social-empty">No films here yet.</p>}</>}
+        {!loading && !error && location.view === "profile" && data.profile && <><div className="social-profile">{ownProfile ? <EditableAvatar person={data.profile} onUpdated={person => { setViewer(current => current?.handle === person.handle ? person : current); setData(current => current.profile?.handle === person.handle ? { ...current, profile: { ...current.profile, avatarUrl: person.avatarUrl } } : current) }} /> : <Avatar person={data.profile} />}<div className="social-profile-details"><strong>{data.profile.name}</strong><span>@{data.profile.handle}</span><div className="social-counts"><button onClick={() => openPeople("followers")}><Users size={15} /> {data.profile.followers ?? 0} followers</button><button onClick={() => openPeople("following")}>{data.profile.following ?? 0} following</button></div></div><div className="social-profile-actions">{ownProfile ? <button className="social-button outline social-edit-lineup" onClick={() => navigate({ view: "edit", handle: data.profile?.handle })}>Edit Lineup</button> : <button className="social-button primary" disabled={working} onClick={() => requestAction({ action: "follow", handle: data.profile!.handle, value: !data.following })}>{working ? <Heartbeat compact label="Updating follow" /> : data.following ? "Following" : "Follow"}</button>}<button className="social-icon-button dark-icon" aria-label="Share Lineup" onClick={() => void share(`/social/lineup/${encodeURIComponent(data.profile!.handle)}`)}><Share2 size={19} /></button></div></div>{ownProfile && <button className="social-setting social-recommend-inbox" onClick={() => navigate({ view: "recommendations" })}>Private recommendations <ChevronRight size={18} /></button>}{!ownProfile && !!data.shared?.length && <div className="social-shared">You both chose {data.shared.map(film => film.title).join(", ")}.</div>}<div className="social-segment" aria-label="Profile sections"><button aria-pressed={profileTab === "lineup"} onClick={() => chooseProfileTab("lineup")}>Lineup</button><button aria-label="Thumbs up films" aria-pressed={profileTab === "likes"} onClick={() => chooseProfileTab("likes")}><ThumbsUp size={19} /></button><button aria-label="Thumbs down films" aria-pressed={profileTab === "dislikes"} onClick={() => chooseProfileTab("dislikes")}><ThumbsDown size={19} /></button><button aria-pressed={profileTab === "activity"} onClick={() => chooseProfileTab("activity")}>Activity</button></div><div className="social-section-title"><strong>{profileTab === "lineup" ? "Top 10 favorites" : profileTab === "likes" ? "Thumbs up" : profileTab === "dislikes" ? "Thumbs down" : "Activity"}</strong>{profileTab === "lineup" && <span>{(data.lineup || []).length} of 10</span>}</div>{profileTab === "lineup" ? (data.lineup || []).map((film, index) => filmRow(film, index + 1, data.profile?.handle)) : profileTab === "activity" ? feed(data.feed || []) : (profileTab === "likes" ? data.likes || [] : data.dislikes || []).length ? (profileTab === "likes" ? data.likes || [] : data.dislikes || []).map(film => filmRow(film)) : <p className="social-empty">No films here yet.</p>}</>}
         {!loading && !error && location.view === "people" && <><div className="social-segment" aria-label="People lists"><button aria-pressed={location.kind === "followers"} onClick={() => navigate({ ...location, kind: "followers" })}>Followers</button><button aria-pressed={location.kind === "following"} onClick={() => navigate({ ...location, kind: "following" })}>Following</button></div>{(data.people || []).length ? (data.people || []).map(personRow) : <p className="social-empty">No people here yet.</p>}</>}
         {!loading && !error && location.view === "film" && data.film && <><div className="social-film-poster"><Poster film={data.film} className="social-large-poster" /><p>{[data.film.year, data.film.director, data.film.runtime && `${data.film.runtime} min`].filter(Boolean).join(" · ")}</p>{data.recommendation && <button className="social-recommender" onClick={() => openPerson(data.recommendation!.person)}>{data.recommendation.person.name}’s #{data.recommendation.rank} favorite</button>}</div><div className="social-film-actions"><button className="social-pill add" disabled={working} onClick={() => void prepareAdd()}>{working ? <Heartbeat compact label="Loading Lineup" /> : data.inLineup ? "Added" : "Add"}</button><button className="social-pill recommend" onClick={() => startRecommendation({ id: data.film!.id, mediaType: "movie", title: data.film!.title, year: data.film!.year, posterUrl: data.film!.posterUrl })}>Recommend privately</button><button className="social-pill rate" aria-label="Your reaction" disabled={working} onClick={() => { setGiveCredit(false); setModal("rate") }}>{data.ownReaction ? labels[data.ownReaction] : "Rate"}</button>{safeWebUrl(data.film.trailerUrl) && <a className="social-pill trailer" href={safeWebUrl(data.film.trailerUrl)} target="_blank" rel="noreferrer">Trailer</a>}{safeWebUrl(data.film.watchUrl) && <a className="social-pill watch" href={safeWebUrl(data.film.watchUrl)} target="_blank" rel="noreferrer">Watch</a>}</div>{!!data.reactions?.length && <div className="social-friend-reactions"><strong>Reactions</strong>{data.reactions.map((reaction, index) => <button key={`${reaction.person.handle}-${index}`} onClick={() => openPerson(reaction.person)}>{reaction.person.name} · {labels[reaction.value]}</button>)}</div>}<details className="social-disclosure"><summary>Plot <ChevronDown size={18} /></summary><p>{data.film.overview || "No plot available yet."}</p></details><button className="social-disclosure social-comment-link" onClick={() => navigate({ ...location, view: "comments" })}>Comment Board <span>{data.comments?.length ? `(${data.comments.length})` : ""}</span><ChevronRight size={18} /></button><p className="social-attribution">Film data provided by TMDB.</p></>}
         {!loading && !error && location.view === "comments" && data.film && <><div className="social-section-title"><strong>{data.film.title}</strong><span>{data.comments?.length || 0} comments</span></div>{(data.comments || []).map(item => <article className="social-comment" key={item.id}><button aria-label={`Open ${item.person.name} profile`} onClick={() => openPerson(item.person)}><Avatar person={item.person} /></button><div><strong>{item.person.name}</strong><small>{elapsed(item.createdAt)}</small><p>{item.text}</p></div><button aria-label={`Report comment by ${item.person.name}`} className="social-icon-button dark-icon" disabled={working} onClick={() => requestAction({ action: "report", commentId: item.id })}><MoreHorizontal size={19} /></button></article>)}<form className="social-compose" onSubmit={event => { event.preventDefault(); const text = comment.trim(); if (!text) return; void requestAction({ action: "comment", filmId: data.film!.id, text }).then(saved => { if (saved) setComment(current => current.trim() === text ? "" : current) }) }}><label htmlFor="social-comment">Add a comment</label><textarea id="social-comment" value={comment} onChange={event => setComment(event.target.value)} maxLength={1000} placeholder="What did you think?" required /><button className="social-button primary" disabled={working}>{working ? <Heartbeat compact label="Posting comment" /> : "Post comment"}</button></form></>}

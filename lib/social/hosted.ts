@@ -45,6 +45,22 @@ async function rpc<T = SocialResponse>(action: string, uid: string | null, args:
   }
   return data as T
 }
+export async function hostedAvatarUpload(image: Buffer, user: NonNullable<Awaited<ReturnType<typeof hostedUser>>>): Promise<SocialResponse> {
+  const { database } = await clients()
+  const { data, error } = await database.rpc("filmpulse_profile_photo", { p_action: "set", p_uid: user.id, p_args: { image: image.toString("base64") } })
+  if (error) {
+    const status = /^P04\d\d$/.test(error.code) ? Number(error.code.slice(2)) : 503
+    throw new SocialError(status === 503 ? "Your photo could not be saved. Please try again." : error.message, status)
+  }
+  return data as SocialResponse
+}
+export async function hostedAvatarGet(handle: string, token?: string | null): Promise<Buffer | null> {
+  const user = await hostedUser(token)
+  const { database } = await clients()
+  const { data, error } = await database.rpc("filmpulse_profile_photo", { p_action: "get", p_uid: user?.id ?? null, p_args: { handle } })
+  if (error) throw new SocialError("The profile photo could not be loaded.", 503)
+  return typeof data?.image === "string" ? Buffer.from(data.image, "base64") : null
+}
 async function recommendationRpc(action: string, uid: string, args: object = {}): Promise<SocialResponse> {
   const { database } = await clients()
   const { data, error } = await database.rpc("filmpulse_recommendations", { p_action: action, p_uid: uid, p_args: args })
@@ -92,7 +108,13 @@ export async function hostedGet(params: URLSearchParams, token?: string | null):
     await ensureFilms([item.id], item)
     return { ...await rpc("film_get", uid, { filmId: item.id, credit: params.get("credit") }), film: item }
   }
-  if (view === "search" && params.get("kind") === "users") return rpc("search_users", uid, { q: params.get("q") || "" })
+  if (view === "search" && params.get("kind") === "users") {
+    if (user) return rpc("search_users", uid, { q: params.get("q") || "" })
+    const { database } = await clients()
+    const { data, error } = await database.rpc("filmpulse_profile_photo", { p_action: "guest_search", p_uid: null, p_args: { q: params.get("q") || "" } })
+    if (error) throw new SocialError("The social service is unavailable.", 503)
+    return data as SocialResponse
+  }
   if (view === "popular" && params.get("kind") === "friends") return rpc("popular_friends", uid, {})
   if (view === "search" || view === "popular") {
     const kind = view === "search" ? "search" : params.get("kind") === "theaters" ? "theaters" : "top"

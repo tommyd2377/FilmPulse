@@ -5,7 +5,7 @@ import { films, recommendationMedia } from "./fixtures"
 import { validateComment, validateProfileText } from "./moderation"
 import { SocialError, type FeedItem, type Person, type ReactionValue, type SocialResponse, type RecommendationMedia } from "./types"
 
-type Account = { email: string; handle: string; name: string; lineup: number[]; following: string[]; blocked: string[]; reactions: Record<string, ReactionValue> }
+type Account = { email: string; handle: string; name: string; lineup: number[]; following: string[]; blocked: string[]; reactions: Record<string, ReactionValue>; avatar?: { version: string; jpeg: string } }
 type StoredComment = { id: string; handle: string; filmId: number; text: string; createdAt: string; hidden?: boolean }
 type StoredEvent = { id: string; handle: string; filmId: number; kind: FeedItem["kind"]; value?: ReactionValue; text?: string; rank?: number; credit?: string; commentId?: string; createdAt: string }
 type StoredRecommendation = { id: string; sender: string; recipient: string; media: RecommendationMedia; createdAt: string }
@@ -47,8 +47,10 @@ export async function localTransaction<T>(operation: (state: State) => Promise<{
   return run
 }
 function viewerFor(state: State, token?: string | null) { return state.accounts.find(account => account.handle === (token ? state.sessions[token] : null)) }
-function active(state: State, viewer: Account | undefined, target: Account) { return !viewer || (!viewer.blocked.includes(target.handle) && !target.blocked.includes(viewer.handle)) }
-function person(state: State, account: Account): Person { return { handle: account.handle, name: account.name, followers: state.accounts.filter(other => other.following.includes(account.handle)).length, following: account.following.length } }
+export function localActive(state: State, viewer: Account | undefined, target: Account) { return !viewer || (!viewer.blocked.includes(target.handle) && !target.blocked.includes(viewer.handle)) }
+const active = localActive
+export function localPerson(state: State, account: Account): Person { return { handle: account.handle, name: account.name, followers: state.accounts.filter(other => other.following.includes(account.handle)).length, following: account.following.length, ...(account.avatar ? { avatarUrl: `/api/social/avatar/${account.handle}?v=${account.avatar.version}` } : {}) } }
+const person = localPerson
 function film(id: number) { const value = films.find(item => item.id === id); if (!value) throw new SocialError("Film not found.", 404); return value }
 function requiredAccount(account: Account | undefined) { if (!account) throw new SocialError("Please sign in to continue.", 401); return account }
 function eventVisible(state: State, item: StoredEvent) {
@@ -77,7 +79,7 @@ export async function localGet(params: URLSearchParams, token?: string | null): 
     if (view === "session") return { result: { ...base, localDemo: true } }
     if (view === "search") {
       const q = (params.get("q") || "").trim().toLowerCase().slice(0, 100)
-      return { result: params.get("kind") === "users" ? { ...base, people: q ? state.accounts.filter(account => active(state, viewer, account) && `${account.name} ${account.handle}`.toLowerCase().includes(q)).slice(0, 20).map(account => ({ ...(viewer ? person(state, account) : { handle: account.handle, name: account.name }), topFilmTitle: account.lineup[0] ? film(account.lineup[0]).title : null })) : [] } : { ...base, films: q ? films.filter(item => item.title.toLowerCase().includes(q)).slice(0, 20) : [] } }
+      return { result: params.get("kind") === "users" ? { ...base, people: q ? state.accounts.filter(account => active(state, viewer, account) && `${account.name} ${account.handle}`.toLowerCase().includes(q)).slice(0, 20).map(account => ({ ...(viewer ? person(state, account) : { handle: account.handle, name: account.name, avatarUrl: person(state, account).avatarUrl }), topFilmTitle: account.lineup[0] ? film(account.lineup[0]).title : null })) : [] } : { ...base, films: q ? films.filter(item => item.title.toLowerCase().includes(q)).slice(0, 20) : [] } }
     }
     if (view === "popular") {
       if (params.get("kind") === "friends" && !viewer) return { result: { ...base, films: [] } }

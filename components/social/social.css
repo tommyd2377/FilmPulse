@@ -51,6 +51,11 @@
 .social-feed-poster { padding:0; margin-top:10px; border:0; background:transparent }
 .social-profile { display:flex; gap:13px; align-items:center; padding:18px 16px }
 .social-profile > .social-avatar { width:63px; height:63px; font-size:20px }
+.social-profile-photo { position:relative; flex:none }
+.social-profile-photo-button { position:relative; display:block; padding:0; border:0; border-radius:50%; background:transparent; color:var(--s-text) }
+.social-profile-photo-button .social-avatar { width:63px; height:63px; font-size:20px }
+.social-profile-photo-camera { position:absolute; right:-3px; bottom:-3px; display:grid; place-items:center; width:25px; height:25px; border:2px solid var(--s-paper); border-radius:50%; background:var(--s-green); color:var(--s-action-text) }
+.social-profile-photo-error { position:absolute; top:100%; left:0; z-index:1; width:210px; padding:8px; border-radius:6px; background:var(--s-paper); color:var(--s-text); font-size:12px; box-shadow:0 2px 8px #0002 }
 .social-profile-details { min-width:0; flex:1 }
 .social-profile-details > strong, .social-profile-details > span { display:block }
 .social-profile-details > strong { font-size:18px }

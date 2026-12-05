@@ -3,6 +3,8 @@ import AuthenticationServices
 import CryptoKit
 import Security
 import UIKit
+import PhotosUI
+import ImageIO
 
 private let filmGreen = Color(uiColor: UIColor { traits in
     traits.userInterfaceStyle == .dark
@@ -549,6 +551,33 @@ final class FilmStore: ObservableObject {
             throw ClientError.server(decoded.error ?? "Please try again.")
         }
         return decoded
+    }
+
+    func uploadAvatar(_ image: Data, retry: Bool = true) async throws {
+        guard let baseURL, let session else { throw ClientError.server("Please sign in again.") }
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/social/avatar"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("ios", forHTTPHeaderField: "X-FilmPulse-Client")
+        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.httpBody = image
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
+        if http.statusCode == 401 && retry {
+            let fresh = try await self.request(body: ["action": "refresh", "refreshToken": session.refreshToken], retry: false)
+            guard let newSession = fresh.session else { throw ClientError.server("Please sign in again.") }
+            persistSession(newSession)
+            try await uploadAvatar(image, retry: false)
+            return
+        }
+        let result = try JSONDecoder().decode(SocialResponse.self, from: data)
+        guard (200..<300).contains(http.statusCode) else {
+            throw ClientError.server(result.error ?? "Could not update your profile picture. Please try again.")
+        }
+        guard let updatedViewer = result.viewer else { throw ClientError.invalidResponse }
+        viewer = updatedViewer
+        revision += 1
     }
 
     func refreshViewer() async {
@@ -1387,18 +1416,62 @@ struct Avatar: View {
     var body: some View {
         let initials = person.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         Group {
-            if let avatar = person.avatarUrl, let url = URL(string: avatar) {
-                AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.1) }
-            } else {
-                ZStack {
-                    filmGreen.opacity(0.13)
-                    Text(initials).font(.system(size: size * 0.3, weight: .semibold)).foregroundStyle(filmLinkColor)
+            if let avatar = person.avatarUrl, let url = URL(string: avatar, relativeTo: socialBaseURL)?.absoluteURL,
+               ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        avatarInitials(initials)
+                    }
                 }
+            } else {
+                avatarInitials(initials)
             }
         }
         .frame(width: size, height: size).clipShape(Circle())
         .accessibilityHidden(true)
     }
+
+    private func avatarInitials(_ initials: String) -> some View {
+        ZStack {
+            filmGreen.opacity(0.13)
+            Text(initials).font(.system(size: size * 0.3, weight: .semibold)).foregroundStyle(filmLinkColor)
+        }
+    }
+}
+
+private func profileJPEG(from data: Data) throws -> Data {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1024
+          ] as CFDictionary) else {
+        throw ClientError.server("This picture could not be opened. Please choose another.")
+    }
+    let width = CGFloat(image.width)
+    let height = CGFloat(image.height)
+    let side = min(width, height)
+    let crop = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side).integral
+    guard let cropped = image.cropping(to: crop) else {
+        throw ClientError.server("This picture could not be opened. Please choose another.")
+    }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    let rendered = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512), format: format).image { context in
+        UIColor.white.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+        UIImage(cgImage: cropped).draw(in: CGRect(x: 0, y: 0, width: 512, height: 512))
+    }
+    let qualities: [CGFloat] = [0.85, 0.7, 0.55, 0.4]
+    for quality in qualities {
+        if let jpeg = rendered.jpegData(compressionQuality: quality), jpeg.count <= 512 * 1024 {
+            return jpeg
+        }
+    }
+    throw ClientError.server("This picture is too large. Please choose another.")
 }
 
 struct ContentError: View {
@@ -2033,6 +2106,9 @@ struct ProfileScreen: View {
     @State private var editingLineup = false
     @State private var peopleKind: PeopleKind?
     @State private var selectedPersonAfterDismissal: String?
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var uploadingPhoto = false
+    @State private var photoError: String?
 
     var own: Bool { store.viewer?.handle == handle }
     func load() async {
@@ -2053,7 +2129,30 @@ struct ProfileScreen: View {
                 if let failure { ContentError(message: failure) { Task { await load() } } }
                 else if let person = response?.profile {
                     HStack(spacing: 16) {
-                        Avatar(person: person, size: 76)
+                        if own {
+                            PhotosPicker(selection: $selectedPhoto, matching: .images) { [uploadingPhoto] in
+                                ZStack(alignment: .bottomTrailing) {
+                                    Avatar(person: person, size: 76)
+                                    if uploadingPhoto {
+                                        FilmHeartbeat(size: 26)
+                                            .background(filmPanel, in: Circle())
+                                    } else {
+                                        Image(systemName: "camera.fill")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(filmAccentText)
+                                            .frame(width: 26, height: 26)
+                                            .background(filmGreen, in: Circle())
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(uploadingPhoto)
+                            .accessibilityLabel("Change profile picture")
+                            .accessibilityValue(uploadingPhoto ? "Uploading" : (person.avatarUrl == nil ? "No profile picture" : "Profile picture set"))
+                            .accessibilityIdentifier("profile.changePhoto")
+                        } else {
+                            Avatar(person: person, size: 76)
+                        }
                         VStack(alignment: .leading, spacing: 7) {
                             Text(person.name).font(.title3.weight(.semibold))
                             Text("@\(person.handle)").font(.subheadline).foregroundStyle(filmSecondary)
@@ -2179,6 +2278,34 @@ struct ProfileScreen: View {
             PeopleScreen(handle: handle, kind: kind) { selectedPersonAfterDismissal = $0 }.filmSheetSurface()
         }
         .task(id: "\(handle)-\(store.revision)") { await load() }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            uploadingPhoto = true
+            Task {
+                defer {
+                    selectedPhoto = nil
+                    uploadingPhoto = false
+                }
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        throw ClientError.server("This picture could not be opened. Please choose another.")
+                    }
+                    let jpeg = try profileJPEG(from: data)
+                    guard store.viewer?.handle == handle else { throw ClientError.server("Please sign in again.") }
+                    try await store.uploadAvatar(jpeg)
+                } catch {
+                    photoError = error.localizedDescription
+                }
+            }
+        }
+        .alert("Couldn’t update profile picture", isPresented: Binding(
+            get: { photoError != nil },
+            set: { if !$0 { photoError = nil } }
+        )) {
+            Button("OK", role: .cancel) { photoError = nil }
+        } message: {
+            Text(photoError ?? "Please try again.")
+        }
         .accessibilityIdentifier("screen.profile")
     }
 
