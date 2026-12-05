@@ -24,15 +24,25 @@ test("movie details preserve the poster and only publish known trailer and provi
   })?.watchUrl, undefined)
 })
 
-test("shared URL association requires an app identifier and publishes only FilmPulse share paths", async () => {
+test("shared URL association uses the FilmPulse identifier only on its canonical host", async () => {
   const configured = process.env.FILMPULSE_IOS_APP_IDENTIFIER
+  const canonical = new Request("https://getfilmpulse.vercel.app/.well-known/apple-app-site-association")
+  const otherHost = new Request("https://preview.example.test/.well-known/apple-app-site-association")
   try {
     delete process.env.FILMPULSE_IOS_APP_IDENTIFIER
-    assert.equal(appAssociation().status, 404)
+    assert.equal(appAssociation(otherHost).status, 404)
+    assert.deepEqual(await appAssociation(canonical).json(), {
+      applinks: { details: [{ appIDs: ["VV282BA3AF.me.thomasdevito.filmpulse"], components: [{ "/": "/social/lineup/*" }, { "/": "/social/film/*" }] }] },
+    })
     process.env.FILMPULSE_IOS_APP_IDENTIFIER = "TESTTEAM12.test.filmpulse"
-    assert.deepEqual(await appAssociation().json(), {
+    assert.deepEqual(await appAssociation(otherHost).json(), {
       applinks: { details: [{ appIDs: ["TESTTEAM12.test.filmpulse"], components: [{ "/": "/social/lineup/*" }, { "/": "/social/film/*" }] }] },
     })
+    assert.deepEqual(await appAssociation(canonical).json(), await appAssociation(otherHost).json())
+    process.env.FILMPULSE_IOS_APP_IDENTIFIER = "invalid"
+    assert.equal(appAssociation(canonical).status, 404)
+    process.env.FILMPULSE_IOS_APP_IDENTIFIER = ""
+    assert.equal(appAssociation(canonical).status, 404)
   } finally {
     if (configured === undefined) delete process.env.FILMPULSE_IOS_APP_IDENTIFIER
     else process.env.FILMPULSE_IOS_APP_IDENTIFIER = configured
