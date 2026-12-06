@@ -16,9 +16,11 @@ You are responsible for the content you share. Only upload or post material you 
 
 You are welcome to disagree about a film. Keep criticism focused on the film and treat other people with respect.
 
-## Reports and blocking
+## Reports, blocking and appeals
 
 You can report a comment from its menu on the Comment Board. You can report or block a person from their profile menu. FilmPulse can review reports and restrict the visibility of content or profiles that violate these rules. If you need help with a report, contact FilmPulse Support at filmpulsesupport@icloud.com and include the username and film title where relevant.
+
+If FilmPulse removes your comment or restricts your account, you can appeal by emailing filmpulsesupport@icloud.com. Include your FilmPulse username, the decision you want reviewed and why you think it should be reconsidered. You can email us even if you can’t sign in.
 
 ## Account and privacy
 
@@ -38,7 +40,7 @@ For help with FilmPulse, contact filmpulsesupport@icloud.com.
 
 - Confirm the operator identity, intended regions and any stronger local age or parental-consent requirements. The minimum account age of 13 alone does not resolve those requirements.
 - Decide what rights FilmPulse needs to display user-submitted content and how those rights end when content or an account is deleted. Have the wording reviewed before use.
-- Decide the enforcement and appeal process, who monitors reports, and the response coverage FilmPulse can actually provide. Verify report and block flows in the release build.
+- Confirm who handles in-app reports and emailed appeals, and how often they are checked. Verify report and block flows in the release build.
 - Review what happens to a user's profile and saved content if access is restricted, if FilmPulse changes, or if the service closes.
 - Finalize the privacy policy against actual provider, retention and deletion practices. A privacy notice and agreement to terms serve different purposes. Determine what privacy consent is needed and how it can be withdrawn. Implement and verify the owner-directed account-level terms acceptance for both new and existing users across iPhone and web, including recording the accepted version and time. Decide how to present notices to guests and how later terms changes will be handled.
 - Decide whether these service terms will supplement Apple's standard app license or whether a custom app license is appropriate. Apple applies its standard EULA when no custom EULA is supplied. [Apple's license agreement guidance](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement)
