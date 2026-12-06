@@ -1,4 +1,5 @@
 import { SocialError, type Film, type RecommendationMedia } from "./types"
+import { socialTitleId, splitSocialTitleId, type TitleMediaType } from "./title-id"
 
 type CatalogObject = Record<string, unknown>
 const cache = new Map<string, { data: CatalogObject; expires: number }>()
@@ -31,11 +32,13 @@ function watchUrl(value: unknown): string | undefined {
   }
 }
 
-export function parseCatalogFilm(value: unknown): Film | null {
+export function parseCatalogFilm(value: unknown, mediaType: TitleMediaType = "movie"): Film | null {
   const movie = object(value)
-  const id = movie.id
-  const title = typeof movie.title === "string" ? movie.title.trim().slice(0, 200) : ""
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || !title || movie.adult === true) return null
+  const id = typeof movie.id === "number" ? socialTitleId(mediaType, movie.id) : null
+  const name = mediaType === "movie" ? movie.title : movie.name
+  const date = mediaType === "movie" ? movie.release_date : movie.first_air_date
+  const title = typeof name === "string" ? name.trim().slice(0, 200) : ""
+  if (id === null || !title || movie.adult === true) return null
 
   const director = objects(object(movie.credits).crew).find(credit => credit.job === "Director" && typeof credit.name === "string")
   const trailers = objects(object(movie.videos).results).filter(video =>
@@ -45,11 +48,12 @@ export function parseCatalogFilm(value: unknown): Film | null {
   return {
     id,
     title,
-    year: typeof movie.release_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(movie.release_date) ? Number(movie.release_date.slice(0, 4)) : null,
+    ...(mediaType === "tv" ? { mediaType } : {}),
+    year: typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? Number(date.slice(0, 4)) : null,
     posterUrl: posterUrl(movie.poster_path),
     overview: typeof movie.overview === "string" ? movie.overview.slice(0, 2000) : undefined,
-    director: typeof director?.name === "string" ? director.name.slice(0, 120) : undefined,
-    runtime: typeof movie.runtime === "number" && movie.runtime > 0 && Number.isSafeInteger(movie.runtime) ? movie.runtime : undefined,
+    director: mediaType === "movie" && typeof director?.name === "string" ? director.name.slice(0, 120) : undefined,
+    runtime: mediaType === "movie" && typeof movie.runtime === "number" && movie.runtime > 0 && Number.isSafeInteger(movie.runtime) ? movie.runtime : undefined,
     trailerUrl: trailer ? "https://www.youtube.com/watch?v=" + trailer.key : undefined,
     watchUrl: watchUrl(movie["watch/providers"]),
   }
@@ -91,8 +95,9 @@ async function tmdb(path: string, query: Record<string, string> = {}) {
 }
 
 export async function getCatalogFilm(id: number) {
-  if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) throw new SocialError("Film not found.", 404)
-  const film = parseCatalogFilm(await tmdb("movie/" + id, { append_to_response: "credits,videos,watch/providers" }))
+  const title = splitSocialTitleId(id)
+  if (!title) throw new SocialError("Film not found.", 404)
+  const film = parseCatalogFilm(await tmdb(title.mediaType + "/" + title.tmdbId, { append_to_response: "credits,videos,watch/providers" }), title.mediaType)
   if (!film || film.id !== id) throw new SocialError("Film not found.", 404)
   return film
 }
@@ -100,14 +105,16 @@ export async function getCatalogFilm(id: number) {
 export async function listCatalogFilms(kind: "search" | "theaters" | "top", query = "") {
   const title = query.trim().replace(/\s+/g, " ").slice(0, 100)
   if (kind === "search" && title.length < 2) return []
-  const path = kind === "search" ? "search/movie" : kind === "theaters" ? "movie/now_playing" : "movie/popular"
+  const path = kind === "search" ? "search/multi" : kind === "theaters" ? "movie/now_playing" : "movie/popular"
   const options: Record<string, string> = kind === "search" ? { query: title, include_adult: "false" } : { region: "US" }
   const first = await tmdb(path, options)
   const seen = new Set<number>()
   const films: Film[] = []
   const append = (page: CatalogObject) => {
     for (const item of objects(page.results)) {
-      const film = parseCatalogFilm(item)
+      const mediaType = kind === "search" ? item.media_type : "movie"
+      if (mediaType !== "movie" && mediaType !== "tv") continue
+      const film = parseCatalogFilm(item, mediaType)
       if (film && !seen.has(film.id)) {
         seen.add(film.id)
         films.push(film)

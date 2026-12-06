@@ -2,6 +2,55 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { parseCatalogFilm } from "../lib/social/catalog"
 import { GET as appAssociation } from "../app/.well-known/apple-app-site-association/route"
+import { socialTitleId, splitSocialTitleId } from "../lib/social/title-id"
+
+test("social IDs keep films and TV shows with the same catalog ID separate", () => {
+  const movie = socialTitleId("movie", 22221)!
+  const television = socialTitleId("tv", 22221)!
+  assert.equal(movie, 22221)
+  assert.equal(television, 4294967296 + 22221)
+  assert.deepEqual(splitSocialTitleId(movie), { mediaType: "movie", tmdbId: 22221 })
+  assert.deepEqual(splitSocialTitleId(television), { mediaType: "tv", tmdbId: 22221 })
+  assert.equal(socialTitleId("tv", 0), null)
+  assert.equal(socialTitleId("tv", 2147483648), null)
+  assert.equal(socialTitleId("tv", 4294967296), null)
+  assert.equal(splitSocialTitleId(4294967296), null)
+  assert.equal(splitSocialTitleId(-1), null)
+})
+
+test("title search and detail keep movies and TV distinct and filter people", async t => {
+  const { listCatalogFilms, getCatalogFilm } = await import("../lib/social/catalog")
+  process.env.TMDB_API_KEY = "fixture-key"
+  const calls: string[] = []
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url)
+    assert.equal(url.origin, "https://api.themoviedb.org")
+    calls.push(url.pathname)
+    if (url.pathname === "/3/search/multi") {
+      assert.equal(url.searchParams.get("include_adult"), "false")
+      return Response.json({ results: [
+        { id: 22221, media_type: "movie", title: "Fixture Film", release_date: "2023-01-02" },
+        { id: 22221, media_type: "tv", name: "Fixture Show", first_air_date: "2024-03-04" },
+        { id: 55, media_type: "person", name: "Fixture Person" },
+        { id: 56, media_type: "tv", name: "Adult Show", adult: true },
+        { id: 22221, media_type: "movie", title: "Duplicate" },
+      ] })
+    }
+    if (url.pathname === "/3/movie/22221") return Response.json({ id: 22221, title: "Fixture Film", release_date: "2023-01-02" })
+    if (url.pathname === "/3/tv/22221") return Response.json({ id: 22221, name: "Fixture Show", first_air_date: "2024-03-04" })
+    return new Response(null, { status: 404 })
+  })
+  const result = await listCatalogFilms("search", "Fixture multi test")
+  assert.deepEqual(result.map(item => [item.id, item.title]), [
+    [22221, "Fixture Film"], [4294989517, "Fixture Show"],
+  ])
+  const movie = await getCatalogFilm(22221)
+  const tv = await getCatalogFilm(4294989517)
+  assert.equal(movie.title, "Fixture Film")
+  assert.equal(tv.title, "Fixture Show")
+  assert.equal(tv.year, 2024)
+  assert.deepEqual(calls, ["/3/search/multi", "/3/movie/22221", "/3/tv/22221"])
+})
 
 test("movie details preserve the poster and only publish known trailer and provider URLs", () => {
   const film = parseCatalogFilm({

@@ -26,6 +26,7 @@ test("hosted email codes handle new and returning profiles on web and iOS", asyn
       return Response.json({ access_token: "test-access", refresh_token: "test-refresh", token_type: "bearer", expires_in: 3600, user })
     }
     if (url.pathname === "/rest/v1/rpc/filmpulse_profile_reports") return Response.json({ accountRestricted: restricted })
+    if (url.pathname === "/rest/v1/rpc/filmpulse_recommendation_status") return Response.json({ unreadRecommendationCount: 0 })
     if (url.pathname === "/rest/v1/rpc/filmpulse_social") {
       assert.equal(body.p_uid, user.id)
       if (body.p_action === "profile_get") return Response.json({ viewer, profile: viewer, shared: [{ id: 1, title: "Film", year: null, posterUrl: null }] })

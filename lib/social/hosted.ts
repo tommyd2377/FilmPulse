@@ -3,8 +3,10 @@ import { supabaseClient } from "@/lib/discovery/supabase-store"
 import { SocialError, type Film, type SocialResponse } from "./types"
 import { appleTokenSubject, revokeAppleAccount } from "./apple"
 import { getCatalogFilm, listCatalogFilms, searchRecommendationMedia, getRecommendationMedia } from "./catalog"
+import { recommendationTitle, splitSocialTitleId } from "./title-id"
 import { normalizeProfileBio, validateComment, validateProfileText } from "./moderation"
 import { requireCurrentTerms, TERMS_DOCUMENTS, TERMS_ERROR, TERMS_VERSION, termsEnabled } from "./terms"
+import { apnsConfigFromEnvironment, dispatchRecommendationPush } from "./recommendation-push"
 
 async function clients() {
   const connection = await getSupabaseConnection(false)
@@ -117,7 +119,11 @@ export async function hostedGet(params: URLSearchParams, token?: string | null):
   }
   if (view === "profile") {
     const result = await rpc("profile_get", uid, { handle: params.get("handle") })
-    return result.viewer && result.profile && result.viewer.handle === result.profile.handle ? { ...result, shared: [] } : result
+    if (uid && result.viewer && result.profile && result.viewer.handle === result.profile.handle) {
+      const unread = await rpc<{ unreadRecommendationCount: number }>("count", uid, {}, "filmpulse_recommendation_status")
+      return { ...result, shared: [], unreadRecommendationCount: unread.unreadRecommendationCount }
+    }
+    return result
   }
   if (view === "people") return rpc("people", uid, { handle: params.get("handle"), kind: params.get("kind") })
   if (view === "film") {
@@ -174,6 +180,23 @@ export async function hostedPost(body: Record<string, unknown>, token?: string |
     return { viewer: null }
   }
   const user = await hostedUser(token); if (!user) throw new SocialError("Please sign in to continue.", 401)
+  if (action === "registerPushDevice" || action === "unregisterPushDevice") {
+    if (typeof body.token !== "string" || body.token.length < 2 || body.token.length > 1024 ||
+        body.token.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(body.token) ||
+        (body.environment !== "sandbox" && body.environment !== "production")) {
+      throw new SocialError("Invalid device registration.")
+    }
+    if (action === "registerPushDevice" && termsEnabled()) {
+      const session = await socialSession(user)
+      if (session.accountRestricted) throw new SocialError("This profile is unavailable.", 403)
+      if (session.needsTerms || session.needsProfile) throw new SocialError(TERMS_ERROR, 403)
+    }
+    if (action === "registerPushDevice" && !apnsConfigFromEnvironment(process.env)) {
+      throw new SocialError("Recommendation notifications are temporarily unavailable.", 503)
+    }
+    return rpc(action === "registerPushDevice" ? "register" : "unregister", user.id,
+      { token: body.token.toLowerCase(), environment: body.environment }, "filmpulse_push_devices")
+  }
   if (action === "deleteAccount") {
     if (!Array.isArray(user.identities) || !user.identities.length) throw new SocialError("Account identity could not be verified.", 503)
     const appleIdentity = user.identities.find(identity => identity.provider === "apple")
@@ -241,18 +264,35 @@ export async function hostedPost(body: Record<string, unknown>, token?: string |
   if (action === "sendRecommendation") {
     if (body.mediaType !== "movie" && body.mediaType !== "tv") throw new SocialError("Choose movies or TV.")
     if (typeof body.mediaId !== "number") throw new SocialError("Title not found.", 404)
-    const media = await getRecommendationMedia(body.mediaType, body.mediaId)
-    return recommendationRpc("send", user.id, { handle: String(body.handle || ""), media })
+    const title = recommendationTitle(body.mediaType, body.mediaId)
+    const media = await getRecommendationMedia(title.mediaType, title.tmdbId)
+    const handle = String(body.handle || "")
+    const result = await recommendationRpc("send", user.id, { handle, media })
+    const config = apnsConfigFromEnvironment(process.env)
+    if (config && result.message === "Recommendation sent.") {
+      try {
+        const { database } = await clients()
+        await dispatchRecommendationPush(database, user.id, { handle, mediaType: title.mediaType, mediaId: title.tmdbId }, result, config)
+      } catch {}
+    }
+    return result
+  }
+  if (action === "markRecommendationsRead") {
+    if (!Array.isArray(body.ids) || body.ids.length > 100 ||
+        body.ids.some(id => typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
+      throw new SocialError("Invalid recommendations.")
+    }
+    return rpc("markRead", user.id, { ids: body.ids }, "filmpulse_recommendation_status")
   }
   if (action === "comment") body.text = validateComment(body.text)
   if (action === "reaction" || action === "comment") {
-    if (typeof body.filmId !== "number" || !Number.isSafeInteger(body.filmId) || body.filmId <= 0 || body.filmId > 2147483647) throw new SocialError("Film not found.", 404)
+    if (typeof body.filmId !== "number" || !splitSocialTitleId(body.filmId)) throw new SocialError("Film not found.", 404)
     await ensureFilms([body.filmId])
   }
   if (action === "lineup") {
     const filmIds: unknown = body.filmIds
     if (!Array.isArray(filmIds) || filmIds.length > 10 || new Set(filmIds).size !== filmIds.length ||
-        filmIds.some(id => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || id > 2147483647)) {
+        filmIds.some(id => typeof id !== "number" || !splitSocialTitleId(id))) {
       throw new SocialError("Choose up to ten different films.")
     }
     if (filmIds.length) await ensureFilms(filmIds)

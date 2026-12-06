@@ -11,6 +11,48 @@ import { localGet, localModerateComment, localPost } from "../lib/social/local"
 
 const q = (values: Record<string, string>) => new URLSearchParams(values)
 
+test("TV search, reactions and discussion stay separate from a film with the same catalog ID", async () => {
+  const previous = process.cwd()
+  const directory = await mkdtemp(join(tmpdir(), "filmpulse-tv-social-test-"))
+  process.chdir(directory)
+  try {
+    const tvId = 4294967451
+    const tvSearch = await localGet(q({ view: "search", kind: "films", q: "Fixture Series" }))
+    assert.equal(tvSearch.films?.[0].id, tvId)
+    assert.equal(tvSearch.films?.[0].title, "Fixture Series")
+    assert.equal((await localGet(q({ view: "search", kind: "films", q: "Dark Knight" }))).films?.[0].id, 155)
+    assert.equal((await localGet(q({ view: "film", filmId: String(tvId) }))).film?.title, "Fixture Series")
+    assert.equal((await localGet(q({ view: "film", filmId: "155" }))).film?.title, "The Dark Knight")
+
+    const julian = (await localPost({ action: "verifyCode", email: "julian@example.test", code: "112233" })).session!.accessToken
+    const maya = (await localPost({ action: "verifyCode", email: "maya@example.test", code: "112233" })).session!.accessToken
+    await localPost({ action: "comment", filmId: tvId, text: "A TV discussion." }, julian)
+    await localPost({ action: "comment", filmId: 155, text: "A film discussion." }, julian)
+    await localPost({ action: "reaction", filmId: tvId, value: 2 }, julian)
+    await localPost({ action: "reaction", filmId: 155, value: -1 }, julian)
+    await localPost({ action: "lineup", filmIds: [tvId, 155] }, julian)
+
+    const tv = await localGet(q({ view: "film", filmId: String(tvId) }), julian)
+    const movie = await localGet(q({ view: "film", filmId: "155" }), julian)
+    assert.equal(tv.ownReaction, 2)
+    assert.equal(movie.ownReaction, -1)
+    assert.deepEqual(tv.comments?.map(item => item.text), ["A TV discussion."])
+    assert.deepEqual(movie.comments?.map(item => item.text), ["A film discussion."])
+    assert.deepEqual((await localGet(q({ view: "profile", handle: "julian" }))).lineup?.map(item => item.id), [tvId, 155])
+    const feed = (await localGet(q({ view: "home" }), maya)).feed!
+    assert.ok(feed.some(item => item.film.id === tvId && item.text === "A TV discussion."))
+    assert.ok(feed.some(item => item.film.id === 155 && item.text === "A film discussion."))
+
+    await localPost({ action: "sendRecommendation", handle: "maya", mediaType: "movie", mediaId: tvId }, julian)
+    assert.equal((await localPost({ action: "sendRecommendation", handle: "maya", mediaType: "tv", mediaId: 155 }, julian)).message, "Already recommended.")
+    await localPost({ action: "sendRecommendation", handle: "maya", mediaType: "movie", mediaId: 155 }, julian)
+    const inbox = (await localGet(q({ view: "recommendationInbox" }), maya)).recommendations!
+    assert.deepEqual(inbox.map(item => [item.media.mediaType, item.media.id, item.media.title]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [
+      ["movie", 155, "The Dark Knight"], ["tv", 155, "Fixture Series"],
+    ])
+  } finally { process.chdir(previous); await rm(directory, { recursive: true, force: true }) }
+})
+
 test("guest lineup, sign in, credited reaction and follow feed work offline", async () => {
   const previous = process.cwd()
   const directory = await mkdtemp(join(tmpdir(), "filmpulse-social-test-"))
@@ -77,6 +119,9 @@ test("HTTP cookies, native bearer sessions and origin guard work in local mode",
   const request = (path: string, options: ConstructorParameters<typeof NextRequest>[1] = {}) => new NextRequest(`http://localhost:3000/api/social${path}`, options)
   try {
     assert.equal((await GET(request("?view=profile&handle=maya"))).status, 200)
+    const sharedTV = await GET(request("?view=film&filmId=4294967451"))
+    assert.equal(sharedTV.status, 200)
+    assert.equal((await sharedTV.json()).film?.title, "Fixture Series")
     const body = JSON.stringify({ action: "verifyCode", email: "julian@example.test", code: "112233" })
     const web = await POST(request("", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", host: "localhost:3000" }, body }))
     assert.equal(web.status, 200)

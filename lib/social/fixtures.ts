@@ -1,4 +1,5 @@
 import type { Film, RecommendationMedia } from "./types"
+import { socialTitleId } from "./title-id"
 
 // Illustrative catalog used exclusively when local demo mode is explicitly enabled.
 export const films: Film[] = [
@@ -15,9 +16,22 @@ export const films: Film[] = [
   { id: 155, title: "The Dark Knight", year: 2008, posterUrl: "/social-demo/dark.jpg", director: "Christopher Nolan", runtime: 152 },
 ]
 
-export const recommendationMedia: RecommendationMedia[] = [
-  ...films.map(({ id, title, year, posterUrl }) => ({ id, title, year, posterUrl, mediaType: "movie" as const })),
+const tvRecommendations: RecommendationMedia[] = [
   { id: 1396, title: "Breaking Bad", year: 2008, posterUrl: null, mediaType: "tv" },
   { id: 1399, title: "Game of Thrones", year: 2011, posterUrl: null, mediaType: "tv" },
   { id: 66732, title: "Stranger Things", year: 2016, posterUrl: null, mediaType: "tv" },
+  { id: 155, title: "Fixture Series", year: 2020, posterUrl: null, mediaType: "tv" },
+]
+
+export const tvShows: Film[] = tvRecommendations.map(item => ({
+  id: socialTitleId("tv", item.id)!,
+  title: item.title,
+  year: item.year,
+  posterUrl: item.posterUrl,
+  mediaType: "tv",
+}))
+
+export const recommendationMedia: RecommendationMedia[] = [
+  ...films.map(({ id, title, year, posterUrl }) => ({ id, title, year, posterUrl, mediaType: "movie" as const })),
+  ...tvRecommendations,
 ]
