@@ -24,7 +24,9 @@ If FilmPulse removes your comment or restricts your account, you can appeal by e
 
 ## Account and privacy
 
-New and existing account holders will be asked to accept the current Terms of Use once on their account. The same acceptance applies when they use FilmPulse on iPhone or the web. You can delete your account from Profile settings after verifying your sign-in. FilmPulse's Privacy Policy describes what data is collected, how it is used and how account deletion works. The Privacy Policy is a separate notice about data practices.
+Whether your account is new or existing, you only need to accept these terms once across iPhone and web. If we change what you agree to, such as how we may use your content, we’ll ask you to accept the updated terms. Your existing acceptance still counts when we correct typos or make minor edits that keep the meaning the same.
+
+You can delete your account from Profile settings after verifying your sign-in. FilmPulse's Privacy Policy describes what data is collected, how it is used and how account deletion works. The Privacy Policy is a separate notice about data practices.
 
 ## Other services
 
@@ -42,6 +44,7 @@ For help with FilmPulse, contact filmpulsesupport@icloud.com.
 - Decide what rights FilmPulse needs to display user-submitted content and how those rights end when content or an account is deleted. Have the wording reviewed before use.
 - Confirm who handles in-app reports and emailed appeals, and how often they are checked. Verify report and block flows in the release build.
 - Review what happens to a user's profile and saved content if access is restricted, if FilmPulse changes, or if the service closes.
-- Finalize the privacy policy against actual provider, retention and deletion practices. A privacy notice and agreement to terms serve different purposes. Determine what privacy consent is needed and how it can be withdrawn. Implement and verify the owner-directed account-level terms acceptance for both new and existing users across iPhone and web, including recording the accepted version and time. Decide how to present notices to guests and how later terms changes will be handled.
+- Finalize the privacy policy against actual provider, retention and deletion practices. A privacy notice and agreement to terms serve different purposes. Determine what privacy consent is needed and how it can be withdrawn. Decide how to present notices to guests.
+- Implement and test account-level acceptance for new and existing users, recording the accepted terms version and time. Verify that a meaningful change prompts once across iPhone and web and a minor wording edit preserves the existing acceptance.
 - Decide whether these service terms will supplement Apple's standard app license or whether a custom app license is appropriate. Apple applies its standard EULA when no custom EULA is supplied. [Apple's license agreement guidance](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement)
 - Obtain appropriate legal review for the intended regions before publishing. Apple requires user-generated-content safeguards and an accessible privacy policy. [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#user-generated-content)
