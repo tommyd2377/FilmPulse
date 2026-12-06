@@ -64,7 +64,7 @@
 .social-profile-bio p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere }
 .social-profile-bio-clamped { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
 .social-profile-bio button { padding:3px 0 0; border:0; background:none; color:var(--s-secondary-accent); font-size:13px; font-weight:650 }
-.social-counts { display:flex; flex-wrap:wrap; gap:12px; margin-top:9px; color:var(--s-muted); font-size:12px }
+.social-counts { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; color:var(--s-muted); font-size:12px }
 .social-counts span { display:inline-flex; gap:4px; align-items:center }
 .social-profile-actions { display:flex; align-items:center; gap:3px }
 .social-button { display:inline-flex; align-items:center; justify-content:center; min-height:43px; border:1px solid transparent; border-radius:8px; padding:9px 15px; font-weight:700; font-size:14px; text-decoration:none }
@@ -134,8 +134,8 @@
 .social-terms-agreement button { border:0; padding:0; background:none; color:var(--s-secondary-accent); text-decoration:underline; font-weight:650 }
 .social-welcome-attribution { display:block; margin-top:10px; color:var(--s-muted); font-size:11px }
 .social-button.apple { background:#111; color:#fff; margin-bottom:10px }
-.social-counts button { display:inline-flex; align-items:center; gap:4px; padding:0; border:0; background:none; color:inherit; font-size:12px }
-.social-counts button:hover { text-decoration:underline }
+.social-counts button { display:inline-flex; align-items:center; gap:4px; min-height:30px; padding:4px 7px; border:1px solid var(--s-secondary-accent); border-radius:6px; background:transparent; color:var(--s-text); font-size:12px; white-space:nowrap }
+.social-counts button:hover { background:var(--s-white) }
 .social-recommender { color:var(--s-secondary-accent); background:none; border:0; padding:5px; font-size:12px; font-weight:650; text-decoration:underline; text-underline-offset:2px }
 .social-load-older { display:grid; justify-items:center; gap:9px; padding:18px }
 .social-load-older p { color:#a83730; font-size:13px; text-align:center }
@@ -209,13 +209,18 @@
 .social-demo-hint { margin:14px 18px 0; padding:12px; border:1px solid var(--s-line); border-radius:8px; background:var(--s-paper); color:var(--s-text); font-size:13px; line-height:1.5; overflow-wrap:anywhere }
 
 /* Selective secondary accents remain readable in both appearances. */
-.social-button.outline.social-edit-lineup, .social-load-older .social-button.outline { border-color:var(--s-secondary-accent) }
+.social-button.outline.social-edit-lineup, .social-button.outline.social-follow, .social-load-older .social-button.outline { border-color:var(--s-secondary-accent) }
 .social-recommend-inbox svg { color:var(--s-secondary-accent) }
+.social-recommend-label { display:inline-flex; align-items:center; gap:8px }
+.social-unread-count { min-width:22px; padding:3px 7px; border-radius:999px; background:var(--s-green); color:var(--s-action-text); font-size:12px; font-weight:700; text-align:center }
 
 .social-button.google { background:var(--s-paper); color:var(--s-text); border-color:var(--s-line); gap:8px; margin-bottom:10px }
 
-/* Share the paired-thumb artwork with the iPhone app. */
-.social-rating-options .social-two-thumbs { display:inline-block; flex:none; width:28px; height:18px; background:currentColor; mask:url("/two-thumbs-up.svg") center / contain no-repeat; -webkit-mask:url("/two-thumbs-up.svg") center / contain no-repeat }
+.social-two-thumbs, .social-rating-options .social-two-thumbs { display:inline-flex; align-items:center; gap:2px; flex:none }
+.social-two-thumbs svg { width:19px; height:24px; flex:none }
+.social-thumb-mirrored { transform:scaleX(-1) }
+.social-rating-options .social-double-reaction { gap:3px; padding-inline:5px }
+.social-pill.rate { gap:5px }
 
 .social-delete-email { display:grid; gap:8px }
 .social-delete-email label { font-size:13px; font-weight:700 }

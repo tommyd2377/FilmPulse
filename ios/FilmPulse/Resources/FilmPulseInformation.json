@@ -12,7 +12,7 @@
       {
         "heading": "Exploring as a guest",
         "paragraphs": [
-          "You can browse movies and open a shared Lineup without creating an account. FilmPulse sends movie searches to its server and looks up titles through The Movie Database (TMDB). The server temporarily caches catalog results. FilmPulse searches its own service when you look for a person. Your device requests poster artwork from TMDB when it displays a poster."
+          "You can browse films and TV shows and open a shared Lineup without creating an account. FilmPulse sends title searches to its server and looks up titles through The Movie Database (TMDB). The server temporarily caches catalog results. FilmPulse searches its own service when you look for a person. Your device requests poster artwork from TMDB when it displays a poster."
         ]
       },
       {
@@ -21,6 +21,7 @@
           "FilmPulse uses Supabase for authentication and storage. Signing in uses an email address or an identity from the Apple or Google account you choose. FilmPulse uses your account identifier to save your profile and keep you signed in. On iPhone, session credentials are stored in the Keychain. The website uses session cookies.",
           "When you search while signed in, FilmPulse receives the search term with your account session. It uses that session to respect blocks when you search for people. Movie and TV searches sent to TMDB include the search term and omit your FilmPulse account ID.",
           "Your display name, username and Lineup are public. If you add a bio, it appears on your public profile. You can change or remove it in Edit profile. Your reactions and comments can appear on film pages and in social activity. FilmPulse uses follows and film choices to build your Home feed and Friends’ Picks. People can see whom you follow and who follows you when they sign in.",
+          "When you change your username, FilmPulse reserves your previous username for you for seven days. After that, someone else can choose it. The reservation record remains until the username is chosen again or your account is deleted.",
           "If you add a profile picture, anyone who can see your profile can see the picture. FilmPulse receives the photo you select, crops it to a square and discards embedded details such as location. Replacing your picture replaces the stored image. Deleting your account removes the picture from the active database.",
           "To create an account, you confirm that you are at least 13 and accept the terms. FilmPulse records your acceptance and its version for your account. It does not ask for your date of birth for this confirmation."
         ]
@@ -28,7 +29,8 @@
       {
         "heading": "Private recommendations",
         "paragraphs": [
-          "When you recommend a movie or TV show privately, FilmPulse stores the title, sender, recipient and date. The recommendation appears in the recipient’s private inbox. FilmPulse also stores blocks and reports so it can restrict interactions and review abuse."
+          "When you recommend a movie or TV show privately, FilmPulse stores the title, sender, recipient and date. The recommendation appears in the recipient’s private inbox. FilmPulse also stores blocks and reports so it can restrict interactions and review abuse.",
+          "If you turn on private recommendation notifications on your iPhone, FilmPulse associates an Apple Push Notification service device token with your account so Apple can deliver a generic alert. The notification includes your FilmPulse account identifier so the app can open the correct account’s inbox. You can turn these notifications off in FilmPulse Settings or control them in iPhone Settings. FilmPulse removes the device’s registration when you turn notifications off in FilmPulse, sign out, or delete your account."
         ]
       },
       {

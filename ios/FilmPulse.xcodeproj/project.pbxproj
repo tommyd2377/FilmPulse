@@ -161,9 +161,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = FilmPulse;
-				CODE_SIGN_ENTITLEMENTS = "$(FILMPULSE_APPLE_ENTITLEMENTS)";
+				CODE_SIGN_ENTITLEMENTS = "$(FILMPULSE_APPLE_ENTITLEMENTS:default=FilmPulse/Configuration/FilmPulse-Push-Debug.entitlements)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "FilmPulse/Configuration/Debug-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = FilmPulse;
@@ -187,7 +187,7 @@
 				FILMPULSE_API_URL = "https://$(FILMPULSE_RELEASE_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = VV282BA3AF;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "FilmPulse/Configuration/Release-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = FilmPulse;

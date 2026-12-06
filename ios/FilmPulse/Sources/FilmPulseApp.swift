@@ -125,6 +125,24 @@ private struct FilmPressStyle: ButtonStyle {
     }
 }
 
+private struct FilmSmallOutlineButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.caption)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(filmSecondaryAccent, lineWidth: 1.5))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.98 : 1))
+            .animation(reduceMotion ? nil : FilmMotion.curve, value: configuration.isPressed)
+    }
+}
+
 private struct FilmPrimaryButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
@@ -271,6 +289,7 @@ private let socialBaseURL: URL? = {
 }()
 
 private let usesLocalFixtures = socialBaseURL?.scheme == "http"
+private let tvSocialIDOffset = 4_294_967_296
 
 struct Film: Codable, Identifiable, Hashable {
     let id: Int
@@ -283,6 +302,9 @@ struct Film: Codable, Identifiable, Hashable {
     let trailerUrl: String?
     let watchUrl: String?
     let recommendedBy: [Person]?
+
+    var mediaType: String { id > tvSocialIDOffset ? "tv" : "movie" }
+    var tmdbID: Int { mediaType == "tv" ? id - tvSocialIDOffset : id }
 }
 
 struct Person: Codable, Identifiable, Hashable {
@@ -332,6 +354,15 @@ struct RecommendationMedia: Codable, Identifiable, Hashable {
     let title: String
     let year: Int?
     let posterUrl: String?
+
+    var socialID: Int? {
+        guard id > 0, id <= Int(Int32.max) else { return nil }
+        switch mediaType {
+        case "movie": return id
+        case "tv": return tvSocialIDOffset + id
+        default: return nil
+        }
+    }
 }
 
 struct PrivateRecommendation: Codable, Identifiable {
@@ -364,6 +395,7 @@ struct SocialResponse: Codable {
     var inLineup: Bool?
     var recommendation: Recommendation?
     var recommendations: [PrivateRecommendation]?
+    var unreadRecommendationCount: Int?
     var media: [RecommendationMedia]?
     var needsProfile: Bool?
     var termsVersion: String?
@@ -452,6 +484,7 @@ enum ClientError: LocalizedError {
 
 @MainActor
 final class FilmStore: ObservableObject {
+    var pushNotificationsAvailable: Bool { !usesLocalFixtures }
     @Published var viewer: Person?
     @Published var filmTitles: [Int: String] = [:]
     @Published var personNames: [String: String] = [:]
@@ -483,6 +516,8 @@ final class FilmStore: ObservableObject {
     @Published var revision = 0
     @Published var replacingFilm: FilmReplacement?
     @Published var showRecommendationInbox = false
+    @Published var unreadRecommendationCount = 0
+    var recommendationReadRevision = 0
     @Published var showRecommendationComposer = false
     @Published var recommendationDraft: RecommendationMedia?
     @Published var recommendationAfterAuth: RecommendationLaunch?
@@ -919,7 +954,7 @@ final class FilmStore: ObservableObject {
     }
 
     func recommend(_ film: Film) {
-        let media = RecommendationMedia(id: film.id, mediaType: "movie", title: film.title, year: film.year, posterUrl: film.posterUrl)
+        let media = RecommendationMedia(id: film.tmdbID, mediaType: film.mediaType, title: film.title, year: film.year, posterUrl: film.posterUrl)
         guard requireSignIn(.recommendFilm(media)) else { return }
         recommendationDraft = media
         showRecommendationComposer = true
@@ -989,11 +1024,16 @@ final class FilmStore: ObservableObject {
         busy = true
         defer { busy = false }
         do {
+            if pushNotificationsAvailable { try await FilmPushNotifications.shared.removeDevice() }
             var body: [String: Any] = ["action": "signOut"]
             if let refreshToken = session?.refreshToken { body["refreshToken"] = refreshToken }
             _ = try await request(body: body)
         }
-        catch { self.error = error.localizedDescription; return false }
+        catch {
+            self.error = error.localizedDescription
+            if pushNotificationsAvailable { Task { await FilmPushNotifications.shared.refresh() } }
+            return false
+        }
         persistSession(nil)
         accountRestricted = false
         viewer = nil
@@ -1088,7 +1128,9 @@ final class FilmStore: ObservableObject {
 
 @main
 struct FilmPulseApp: App {
+    @UIApplicationDelegateAdaptor(FilmAppDelegate.self) private var appDelegate
     @StateObject private var store = FilmStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         #if DEBUG
@@ -1102,11 +1144,19 @@ struct FilmPulseApp: App {
         WindowGroup {
             AppRoot()
                 .environmentObject(store)
+                .background(KeyboardDismissal().frame(width: 0, height: 0))
+                .onChange(of: store.session?.accessToken) { _, _ in Task { await FilmPushNotifications.shared.refresh() } }
+                .onChange(of: store.viewer?.handle) { _, _ in Task { await FilmPushNotifications.shared.refresh() } }
+                .onChange(of: store.showAuth) { _, _ in Task { await FilmPushNotifications.shared.refresh() } }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { Task { await FilmPushNotifications.shared.refresh() } }
+                }
                 .onOpenURL { store.open($0) }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL { store.open(url) }
                 }
                 .task {
+                    FilmPushNotifications.shared.configure(store)
                     #if DEBUG
                     let args = ProcessInfo.processInfo.arguments
                     if let index = args.firstIndex(of: "-filmPulseOpen"), args.indices.contains(index + 1),
@@ -1119,6 +1169,7 @@ struct FilmPulseApp: App {
                     if store.path.isEmpty && !UserDefaults.standard.bool(forKey: "hasSeenWelcome") { store.showWelcome = true }
                     #endif
                     await store.refreshViewer()
+                    await FilmPushNotifications.shared.refresh()
                 }
         }
     }
@@ -1441,7 +1492,12 @@ struct FilmRow: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(film.title).font(.body.weight(.medium)).foregroundStyle(filmText)
-                    if let year = film.year { Text(String(year)).font(.caption).foregroundStyle(filmSecondary) }
+                    if film.mediaType == "tv" {
+                        Text(["TV", film.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(filmSecondary)
+                    } else if let year = film.year {
+                        Text(String(year)).font(.caption).foregroundStyle(filmSecondary)
+                    }
                     if let people = film.recommendedBy, !people.isEmpty {
                         Text("Loved by " + people.map(\.name).joined(separator: ", "))
                             .font(.caption).foregroundStyle(filmSecondary).lineLimit(2)
@@ -1567,6 +1623,25 @@ func reactionName(_ value: Int) -> String {
     case -1: return "a thumbs down"
     case -2: return "two thumbs down"
     default: return "a reaction"
+    }
+}
+
+private struct ReactionIcon: View {
+    let value: Int
+
+    var body: some View {
+        if abs(value) == 2 {
+            HStack(spacing: 0) {
+                Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
+                    .scaleEffect(x: value < 0 ? 1 : -1, y: 1)
+                Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
+                    .scaleEffect(x: value < 0 ? -1 : 1, y: 1)
+            }
+            .accessibilityHidden(true)
+        } else {
+            Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -1813,7 +1888,7 @@ struct SearchScreen: View {
                 .animation(reduceMotion ? nil : FilmMotion.curve, value: kind)
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(filmSecondary)
-                TextField(kind == "films" ? "Search films" : "Search users", text: $query)
+                TextField(kind == "films" ? "Search" : "Search users", text: $query)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .accessibilityIdentifier("search.query")
@@ -1826,13 +1901,13 @@ struct SearchScreen: View {
                 if let failure { ContentError(message: failure) { Task { await search() } } }
                 else if loading { FilmHeartbeat().padding(24) }
                 else if kind == "films", let films = response?.films {
-                    if films.isEmpty { Text("No films found.").foregroundStyle(filmSecondary).padding(24) }
+                    if films.isEmpty { Text("No results found.").foregroundStyle(filmSecondary).padding(24) }
                     else { LazyVStack(spacing: 0) { ForEach(films) { FilmRow(film: $0) } } }
                 } else if kind == "users", let people = response?.people {
                     if people.isEmpty { Text("No people found.").foregroundStyle(filmSecondary).padding(24) }
                     else { LazyVStack(spacing: 0) { ForEach(people) { PersonRow(person: $0) } } }
                 } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(kind == "films" ? "Search for a film." : "Search for someone by name or username.")
+                    Text(kind == "films" ? "Search by title" : "Search for someone by name or username.")
                         .foregroundStyle(filmSecondary).padding(24)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
@@ -1908,19 +1983,14 @@ struct FilmScreen: View {
                                         FilmHeartbeat(size: 20)
                                     } else {
                                         let value = response?.ownReaction ?? 0
-                                        if value == 2 {
-                                            Image("TwoThumbsUp").renderingMode(.template).resizable().scaledToFit().frame(width: 28, height: 18).accessibilityHidden(true)
-                                        } else {
-                                            Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
-                                            if value == -2 { Image(systemName: "hand.thumbsdown") }
-                                        }
+                                        ReactionIcon(value: value)
                                         Text("Rate")
                                     }
                                 }
                             }.buttonStyle(FilmActionStyle(color: filmGreen, usesAccentText: true))
                                 .disabled(store.actionInFlight("reaction", id: String(id)))
                                 .accessibilityIdentifier("film.rate")
-                            Link("Trailer", destination: URL(string: film.trailerUrl ?? "") ?? URL(string: "https://www.themoviedb.org/movie/\(id)")!)
+                            Link("Trailer", destination: film.trailerUrl.flatMap { URL(string: $0) } ?? URL(string: "https://www.themoviedb.org/\(film.mediaType)/\(film.tmdbID)")!)
                                 .buttonStyle(FilmActionStyle(color: .blue))
                             if let link = film.watchUrl, let url = URL(string: link), url.scheme == "https" {
                                 Link("Watch", destination: url).buttonStyle(FilmActionStyle(color: .red.opacity(0.8)))
@@ -1974,7 +2044,7 @@ struct FilmScreen: View {
                         .accessibilityIdentifier("recommendation.fromFilm")
                         if let url = shareURL(film) {
                             ShareLink(item: url) {
-                                Label("Share film", systemImage: "square.and.arrow.up")
+                                Label(film.mediaType == "tv" ? "Share TV show" : "Share film", systemImage: "square.and.arrow.up")
                                     .font(.subheadline.weight(.medium)).padding(16)
                             }
                         }
@@ -2007,12 +2077,7 @@ struct FilmScreen: View {
                             }
                         } label: {
                             HStack {
-                                if value == 2 {
-                                    Image("TwoThumbsUp").renderingMode(.template).resizable().scaledToFit().frame(width: 28, height: 18).accessibilityHidden(true)
-                                } else {
-                                    Image(systemName: value > 0 ? "hand.thumbsup" : "hand.thumbsdown")
-                                    if value == -2 { Image(systemName: "hand.thumbsdown") }
-                                }
+                                ReactionIcon(value: value)
                                 Text(reactionName(value).capitalized)
                                 Spacer()
                                 if response?.ownReaction == value { Image(systemName: "checkmark") }
@@ -2174,6 +2239,7 @@ struct ProfileScreen: View {
     let handle: String
     @EnvironmentObject private var store: FilmStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var response: SocialResponse?
     @State private var failure: String?
     @State private var selected = "lineup"
@@ -2182,11 +2248,20 @@ struct ProfileScreen: View {
     @State private var selectedPersonAfterDismissal: String?
 
     var own: Bool { store.viewer?.handle == handle }
+    private var actionsLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+    }
     func load() async {
+        let readRevision = store.recommendationReadRevision
         do {
             let result = try await store.request(["view": "profile", "handle": handle])
             guard !Task.isCancelled else { return }
             response = result
+            if own && readRevision == store.recommendationReadRevision {
+                store.unreadRecommendationCount = result.unreadRecommendationCount ?? 0
+            }
             if let person = result.profile { store.personNames[handle] = person.name }
             failure = nil
         } catch {
@@ -2204,16 +2279,14 @@ struct ProfileScreen: View {
                         VStack(alignment: .leading, spacing: 7) {
                             Text(person.name).font(.title3.weight(.semibold))
                             Text("@\(person.handle)").font(.subheadline).foregroundStyle(filmSecondary)
-                            HStack(spacing: 14) {
-                                Button("\(person.followers ?? 0) followers") {
-                                    guard store.requireSignIn(.readProfile) else { return }
-                                    peopleKind = .followers
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    followerCountButtons(person)
                                 }
-                                Button("\(person.following ?? 0) following") {
-                                    guard store.requireSignIn(.readProfile) else { return }
-                                    peopleKind = .following
+                                VStack(alignment: .leading, spacing: 6) {
+                                    followerCountButtons(person)
                                 }
-                            }.font(.caption)
+                            }
                         }
                         Spacer(minLength: 0)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
@@ -2226,7 +2299,7 @@ struct ProfileScreen: View {
                         Text("You both picked " + shared.prefix(2).map(\.title).joined(separator: " and "))
                             .font(.caption).foregroundStyle(filmSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 10)
                     }
-                    HStack(spacing: 12) {
+                    actionsLayout {
                         if own {
                             Button { editingLineup = true } label: {
                                 Text("Edit lineup")
@@ -2241,11 +2314,17 @@ struct ProfileScreen: View {
                                 guard store.requireSignIn(.follow(handle)) else { return }
                                 Task { await store.mutate(["action": "follow", "handle": handle]) }
                             } label: {
-                                if store.actionInFlight("follow", id: handle) {
-                                    FilmHeartbeat(size: 22)
-                                } else {
-                                    Text(response?.following == true ? "Following" : "Follow")
+                                Group {
+                                    if store.actionInFlight("follow", id: handle) {
+                                        FilmHeartbeat(size: 22)
+                                    } else {
+                                        Text(response?.following == true ? "Following" : "Follow")
+                                    }
                                 }
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(filmSecondaryAccent, lineWidth: 1.5))
+                                .contentShape(Rectangle())
                             }
                             .disabled(store.actionInFlight("follow", id: handle))
                             .buttonStyle(FilmPressStyle())
@@ -2256,7 +2335,7 @@ struct ProfileScreen: View {
                                 Label("Share", systemImage: "square.and.arrow.up")
                             }
                         }
-                        Spacer()
+                        if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                     }.font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.bottom, 12)
                     if own {
                         Button { store.openRecommendationInbox() } label: {
@@ -2265,6 +2344,15 @@ struct ProfileScreen: View {
                                     Text("Recommendations")
                                 } icon: {
                                     Image(systemName: "tray").foregroundStyle(filmSecondaryAccent)
+                                }
+                                if store.unreadRecommendationCount > 0 {
+                                    Text("\(store.unreadRecommendationCount)")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(filmAccentText)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(filmGreen, in: Capsule())
+                                        .accessibilityLabel("\(store.unreadRecommendationCount) unread recommendations")
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.caption)
@@ -2332,6 +2420,19 @@ struct ProfileScreen: View {
         }
         .task(id: "\(handle)-\(store.revision)") { await load() }
         .accessibilityIdentifier("screen.profile")
+    }
+
+    @ViewBuilder private func followerCountButtons(_ person: Person) -> some View {
+        Button("\(person.followers ?? 0) \(person.followers == 1 ? "follower" : "followers")") {
+            guard store.requireSignIn(.readProfile) else { return }
+            peopleKind = .followers
+        }
+        .buttonStyle(FilmSmallOutlineButtonStyle())
+        Button("\(person.following ?? 0) following") {
+            guard store.requireSignIn(.readProfile) else { return }
+            peopleKind = .following
+        }
+        .buttonStyle(FilmSmallOutlineButtonStyle())
     }
 
 }
@@ -2577,7 +2678,8 @@ struct RecommendationInboxScreen: View {
                             ForEach(recommendations) { recommendation in
                                 NavigationLink {
                                     RecommendationDetail(media: recommendation.media, sender: recommendation.sender) {
-                                        store.filmAfterInbox = recommendation.media.id
+                                        guard let id = recommendation.media.socialID else { return }
+                                        store.filmAfterInbox = id
                                         dismiss()
                                     }
                                 } label: {
@@ -2616,6 +2718,24 @@ struct RecommendationInboxScreen: View {
             }
             .sheet(isPresented: $showingComposer) { RecommendationComposer(initialMedia: nil).filmSheetSurface() }
             .task(id: store.revision) { await load() }
+            .onChange(of: recommendations?.map(\.id), initial: true) { _, ids in
+                guard let ids, !ids.isEmpty, let handle = store.viewer?.handle else { return }
+                Task {
+                    do {
+                        let result = try await store.request(body: [
+                            "action": "markRecommendationsRead",
+                            "ids": ids
+                        ])
+                        guard store.viewer?.handle == handle else { return }
+                        if let count = result.unreadRecommendationCount {
+                            store.recommendationReadRevision += 1
+                            store.unreadRecommendationCount = count
+                        }
+                    } catch {
+                        // Keep the unread badge until the next successful visit.
+                    }
+                }
+            }
         }
         .accessibilityIdentifier("recommendation.inbox")
     }
@@ -2633,11 +2753,9 @@ struct RecommendationDetail: View {
             Text([media.mediaType == "tv" ? "TV" : "Film", media.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(filmSecondary)
             Text("Recommended by \(sender.name)").font(.subheadline)
-            if media.mediaType == "movie" {
-                Button("Open film", action: openFilm).buttonStyle(FilmPrimaryButtonStyle())
-            } else if media.mediaType == "tv", media.id > 0,
-                      let url = URL(string: "https://www.themoviedb.org/tv/\(media.id)") {
-                Link("View TV series on TMDB", destination: url).padding(.top, 4)
+            if media.socialID != nil {
+                Button(media.mediaType == "tv" ? "Open TV show" : "Open film", action: openFilm)
+                    .buttonStyle(FilmPrimaryButtonStyle())
             }
             Spacer()
         }
@@ -3108,6 +3226,7 @@ struct SettingsScreen: View {
                         NavigationLink("Edit profile") { EditProfileScreen() }
                             .accessibilityIdentifier("settings.editProfile")
                     }
+                    if store.pushNotificationsAvailable { RecommendationNotificationSettings() }
                 }
                 Section {
                     if store.termsVersion != nil {
@@ -3166,6 +3285,7 @@ private struct EditProfileScreen: View {
     @State private var saving = false
     @State private var error: String?
     @State private var saved = false
+    @State private var confirmingUsernameChange = false
 
     private var normalizedBio: String {
         bio.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
@@ -3220,7 +3340,11 @@ private struct EditProfileScreen: View {
                             .font(.footnote).foregroundStyle(filmSecondary)
                     }
                     Button {
-                        Task { await saveProfile() }
+                        if handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != viewer.handle.lowercased() {
+                            confirmingUsernameChange = true
+                        } else {
+                            Task { await saveProfile() }
+                        }
                     } label: {
                         HStack {
                             Text("Save changes")
@@ -3237,6 +3361,12 @@ private struct EditProfileScreen: View {
         .filmListSurface()
         .navigationTitle("Edit profile")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Change username?", isPresented: $confirmingUsernameChange) {
+            Button("Cancel", role: .cancel) {}
+            Button("Change username") { Task { await saveProfile() } }
+        } message: {
+            Text("Your old username @\(store.viewer?.handle ?? "") will be reserved for you for seven days. After that, someone else can take it.")
+        }
         .onAppear {
             name = store.viewer?.name ?? ""
             handle = store.viewer?.handle ?? ""

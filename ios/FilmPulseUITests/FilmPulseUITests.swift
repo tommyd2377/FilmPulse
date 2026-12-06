@@ -100,6 +100,82 @@ final class FilmPulseUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["@maya"].firstMatch.exists)
     }
 
+    func testKeyboardDismissesWithoutBlockingControls() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        let ready = expectation(description: "Local fixture is ready")
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.fulfill() }
+        }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
+                let request = String(data: data ?? Data(), encoding: .utf8) ?? ""
+                let owner = "{\"handle\":\"julian\",\"name\":\"Julian Reyes\",\"bio\":\"\"}"
+                let friend = "{\"handle\":\"maya\",\"name\":\"Maya Chen\"}"
+                let body: String
+                if request.contains("view=session") { body = "{\"viewer\":\(owner)}" }
+                else if request.contains("view=search") { body = "{\"people\":[\(friend)]}" }
+                else if request.contains("view=profile") {
+                    body = "{\"profile\":\(request.contains("handle=maya") ? friend : owner),\"lineup\":[]}"
+                } else { body = "{}" }
+                let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+                connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.start(queue: .global())
+        defer { listener.cancel() }
+        wait(for: [ready], timeout: 5)
+        let port = try XCTUnwrap(listener.port)
+
+        let app = XCUIApplication()
+        app.launchEnvironment["FILMPULSE_API_URL"] = "http://127.0.0.1:\(port.rawValue)"
+        app.launchArguments = ["-filmPulseUITest"]
+        app.launch()
+        app.buttons["tab.search"].tap()
+        let query = app.textFields["search.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.staticTexts["Search by title"].tap()
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2))
+
+        app.buttons["Users"].tap()
+        query.tap()
+        query.typeText("Maya")
+        let person = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Maya Chen")).firstMatch
+        XCTAssertTrue(person.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        person.tap()
+        XCTAssertTrue(app.buttons["profile.follow"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        app.buttons["tab.profile"].tap()
+        app.buttons["Settings"].tap()
+        let editProfile = app.buttons["settings.editProfile"]
+        XCTAssertTrue(editProfile.waitForExistence(timeout: 10))
+        editProfile.tap()
+        let name = app.textFields["settings.name"]
+        let username = app.textFields["settings.username"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        username.tap()
+        username.typeText("x")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue((username.value as? String ?? "").contains("x"))
+        app.swipeUp()
+        let bio = element("settings.bio", in: app)
+        XCTAssertTrue(bio.waitForExistence(timeout: 5))
+        bio.tap()
+        bio.typeText("Hi")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue((bio.value as? String ?? "").contains("Hi"))
+        app.navigationBars.staticTexts["Edit profile"].tap()
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2))
+    }
+
     func testFilmCanReturnToTheLineupWithAnEdgeSwipe() {
         let app = launch(open: "/social/lineup/maya")
         let firstFilm = element("film.666277", in: app)
