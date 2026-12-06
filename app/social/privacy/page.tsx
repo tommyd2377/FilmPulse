@@ -5,7 +5,7 @@ export const metadata = { title: "FilmPulse Privacy" }
 export default function PrivacyPage() {
   return (
     <main className="social-information">
-      <Link href="/social">Back to FilmPulse</Link>
+      <Link href="/">Back to FilmPulse</Link>
       <h1>FilmPulse Privacy</h1>
       <p>This policy covers the FilmPulse social app for iPhone and the web.</p>
       <h2>Exploring as a guest</h2>

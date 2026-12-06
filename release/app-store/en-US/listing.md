@@ -43,7 +43,7 @@ cinema,movies,lineup,favorites,rankings,recommendations,ratings,reviews,discover
 | Copyright | `2026 Thomas DeVito` |
 | Support URL | `https://getfilmpulse.vercel.app/social/support` — verify the page is live and shows the monitored contact before submission. |
 | Privacy Policy URL | `https://getfilmpulse.vercel.app/social/privacy` — verify the published policy opens from the signed app before submission. |
-| Marketing URL | `https://getfilmpulse.vercel.app/social` (optional once the social release is live). |
+| Marketing URL | `https://getfilmpulse.vercel.app` |
 | What’s New | Leave empty for the first version. |
 
 Apple lists FilmPulse under app ID `6842702727`. The price, territories and rights holder require publisher confirmation. [FilmPulse in App Store Connect](https://appstoreconnect.apple.com/apps/6842702727/distribution)

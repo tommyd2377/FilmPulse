@@ -10,7 +10,7 @@ export default function SupportPage() {
 
   return (
     <main className="social-information">
-      <Link href="/social">Back to FilmPulse</Link>
+      <Link href="/">Back to FilmPulse</Link>
       <h1>FilmPulse Support</h1>
       <p>For help with FilmPulse, email <a href={"mailto:" + supportEmail}>{supportEmail}</a>.</p>
       <h2>Report or block</h2>

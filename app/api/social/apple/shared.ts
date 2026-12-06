@@ -7,16 +7,17 @@ export const verifierKey = `${storageKey}-code-verifier`
 
 // A redirect is always restricted to a FilmPulse page, including when a cookie is tampered with.
 export function safeReturnPath(value: string | null): string {
-  if (!value || value.length > 500 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/social"
+  if (!value || value.length > 500 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/"
   const url = new URL(value, "https://filmpulse.invalid")
-  if (url.origin !== "https://filmpulse.invalid") return "/social"
-  if (!/^\/social(?:\/(?:lineup\/[a-zA-Z0-9_]{1,24}|film\/[1-9][0-9]{0,12}))?\/?$/.test(url.pathname)) return "/social"
+  if (url.origin !== "https://filmpulse.invalid") return "/"
+  const pathname = ["/social", "/social/"].includes(url.pathname) ? "/" : url.pathname
+  if (pathname !== "/" && !/^\/social\/(?:lineup\/[a-zA-Z0-9_]{1,24}|film\/[1-9][0-9]{0,12})\/?$/.test(pathname)) return "/"
   const query = new URLSearchParams()
   const credit = url.searchParams.get("credit")
   const view = url.searchParams.get("view")
   if (credit && /^[a-zA-Z0-9_]{1,24}$/.test(credit)) query.set("credit", credit)
-  if (view && ["home", "popular", "search", "profile", "comments"].includes(view)) query.set("view", view)
-  return url.pathname + (query.size ? `?${query}` : "")
+  if (view && ["home", "popular", "search", "profile", "edit", "settings", "recommendations", "comments", "followers", "following"].includes(view)) query.set("view", view)
+  return pathname + (query.size ? `?${query}` : "")
 }
 
 export function appOrigin(): string | null {

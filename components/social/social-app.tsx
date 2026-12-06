@@ -52,7 +52,7 @@ function locationPath(location: Location): string {
     const suffix = query.toString()
     return `/social/film/${location.filmId}${suffix ? `?${suffix}` : ""}`
   }
-  return location.view === "welcome" ? "/social" : `/social?view=${location.view}`
+  return location.view === "welcome" ? "/" : `/?view=${location.view}`
 }
 function safeWebUrl(value?: string | null): string | undefined {
   if (!value) return undefined
@@ -570,7 +570,7 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
     if (!beginWork()) return
     setError("")
     try {
-      const response = await fetch("/api/social/google/web", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "delete", returnTo: "/social" }) })
+      const response = await fetch("/api/social/google/web", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "delete", returnTo: "/" }) })
       const result = await response.json() as { url?: string; error?: string }
       if (!response.ok || !result.url) throw new Error(result.error || "Could not start account confirmation.")
       const url = new URL(result.url)

@@ -6,11 +6,15 @@ import { GET as callback } from "../app/api/social/apple/callback/route"
 import { safeReturnPath } from "../app/api/social/apple/shared"
 
 test("Apple web redirects accept only known FilmPulse paths", () => {
-  assert.equal(safeReturnPath("https://outside.example"), "/social")
-  assert.equal(safeReturnPath("//outside.example"), "/social")
-  assert.equal(safeReturnPath("/social/../../outside"), "/social")
+  assert.equal(safeReturnPath("https://outside.example"), "/")
+  assert.equal(safeReturnPath("//outside.example"), "/")
+  assert.equal(safeReturnPath("/social/../../outside"), "/")
+  assert.equal(safeReturnPath("/social?view=home"), "/?view=home")
   assert.equal(safeReturnPath("/social/film/666277?credit=maya&next=https://outside.example"), "/social/film/666277?credit=maya")
   assert.equal(safeReturnPath("/social/lineup/maya"), "/social/lineup/maya")
+  assert.equal(safeReturnPath("/"), "/")
+  assert.equal(safeReturnPath("/?view=search&next=https://outside.example"), "/?view=search")
+  assert.equal(safeReturnPath("/?view=recommendations"), "/?view=recommendations")
 })
 
 test("Apple web PKCE starts and exchanges a code using secure cookies", async () => {

@@ -1,9 +1,11 @@
-import { SocialApp } from "@/components/social/social-app"
+import { redirect } from "next/navigation"
 
-type MainView = "welcome" | "home" | "popular" | "search" | "profile" | "edit" | "settings" | "recommendations"
-
-export default async function SocialPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view } = await searchParams
-  const allowed: MainView[] = ["welcome", "home", "popular", "search", "profile", "edit", "settings", "recommendations"]
-  return <SocialApp initialView={allowed.includes(view as MainView) ? view as MainView : "welcome"} />
+export default async function SocialPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (Array.isArray(value)) value.forEach(item => query.append(key, item))
+    else if (value !== undefined) query.set(key, value)
+  }
+  redirect(query.size ? `/?${query}` : "/")
 }
