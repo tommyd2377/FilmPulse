@@ -44,7 +44,13 @@ Xcode reported that FilmPulse 1.0 (3) uploaded successfully, and App Store Conne
 
 ## Reviewer access check — December 6, 2026
 
-A guest opened a shared Lineup in a disposable local fixture. The service required sign-in for a reaction. After fixture email sign-in and a two-thumbs-up reaction, a second process reopened the saved fixture and read the same viewer's reaction. The related sign-in tests used mocked providers. The production native Google availability check returned false. The version 1.0 App Review sign-in fields and notes were empty. Reviewers still need a dedicated account with a sign-in method they can complete independently.
+A guest opened a shared Lineup in a disposable local fixture. The service required sign-in for a reaction. After fixture email sign-in and a two-thumbs-up reaction, a second process reopened the saved fixture and read the same viewer's reaction. The related sign-in tests used mocked providers. The production native Google availability check returned false.
+
+The owner then requested a code for the dedicated reviewer address using the hosted web app, received it in Zunoy and reported a successful sign-in. A private Brave window displayed a token prompt at the bare inbox link. The protected link opened the FilmPulse sign-in message and its code without a Zunoy owner login. The private version 1.0 App Review Notes contained the saved instructions after reload. A fresh sign-in on the candidate iPhone build remains to be tested.
+
+## Settings, privacy and support — December 6, 2026
+
+The public privacy and support pages each returned HTTP 200 and included every paragraph in the shared app content. An isolated browser check covered in-app navigation, profile edits, a duplicate username and photo persistence after reload. The native simulator build included both documents. The Settings UI test stalled in CoreSimulator, and the moved photo picker and in-app information screens still need verification on a physical iPhone with a build newer than 3. Provider log and backup retention still need confirmation against the privacy notice. [Privacy answers](privacy-answers.md)
 
 ## Still required before distribution
 
