@@ -6,6 +6,8 @@ FilmPulse is a social movie app for iPhone. Tap **Explore films** on the welcome
 
 To test the social features, use the review account and sign-in instructions in the private App Review Information fields. Open a movie and tap **Rate**, then **Two Thumbs Up**. If you started as a guest, the app prompts you to sign in and resumes the reaction. Use **Profile → Edit lineup** to reorder favorites.
 
+To try the optional profile photo, open **Profile**, tap the camera badge on your avatar and choose an image in the system photo picker. The photo appears on your public profile.
+
 Open **Search → Users** to find the companion review profile. The companion follows the review account so it appears under **Recommend to a follower** on a film. **Profile → Recommendations** displays private recommendations that someone has sent to the review account.
 
 On a film’s **Comment Board**, a comment’s menu offers reporting. Another person’s profile menu offers reporting and blocking. **Profile → Settings** contains support, privacy, and account deletion. Deletion requests fresh confirmation using the sign-in method associated with the account.

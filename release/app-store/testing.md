@@ -2,7 +2,7 @@
 
 ## Environment
 
-The iPhone and web checks below use synthetic accounts and local data only. The isolated checkout is `/private/tmp/filmpulse-qa.IjpzCs`, with its own fixture state and loopback service on port 3207. Browser checks used fresh headless contexts and blocked external traffic. No provider credentials, live sign-in, production data, deployment, or App Store submission were used.
+The local results in this section use synthetic accounts and local data only. The isolated checkout is `/private/tmp/filmpulse-qa.IjpzCs`, with its own fixture state and loopback service on port 3207. Browser checks used fresh headless contexts and blocked external traffic. No provider credentials, live sign-in, production data, deployment, or App Store submission were used for these local results. The later dated sections separately describe hosted and physical-device checks.
 
 ## Results
 
@@ -26,7 +26,7 @@ At that time the public guest API endpoint returned HTTP 404 with an HTML respon
 
 The production API-only Vercel deployment `dpl_HT4fWiGrNepVUcGKLU8CJJVAkwFy` at commit `b07dfce1b1ff0d5baf468309207f0be3fcf872ad` returned HTTP 200 JSON for a guest session with no demo session and for Home with an empty feed. Movie search found *Parasite* (2019), a synthetic user lookup returned HTTP 200, and the private inbox correctly returned HTTP 401 to a guest. `/api/social/google` reported `available: false`. These HTTP checks are not a physical-device retest. The Apple association file and shared browser routes were not included in this API-only release.
 
-A focused iOS 26.2 XCTest verified that changing appearance updates the open Settings sheet and that light/dark choice persists. The signed 1.0 (2) archive has not yet been confirmed uploaded or tested on the iPhone.
+A focused iOS 26.2 XCTest verified that changing appearance updates the open Settings sheet and that light/dark choice persists. The signed 1.0 (2) archive's upload and physical-device test were not confirmed during that retest.
 
 ## Physical iPhone retest after the API release — December 5, 2026
 
@@ -37,6 +37,14 @@ Signed-out Home displayed its empty feed without the earlier data-format error. 
 Xcode identified the installed TestFlight app as FilmPulse 1.0 (1). After two attempts stayed on the email form, a fresh launch reached **Check your email**. The FilmPulse code arrived in the regular iCloud Inbox. Entering it in the app opened **Create your profile**. A second launch returned to profile setup without asking for another code. The test ended before publishing a profile.
 
 A separate simulator test reproduced a hidden error when the server rejected an email request. With the sign-in sheet handling the alert, the test displayed both a rejected-email error and an invalid-code error and allowed a retry. That fix was tested in the simulator. The physical test used the original build 1.
+
+## Profile photos and TestFlight build 3 — December 6, 2026
+
+Xcode reported that FilmPulse 1.0 (3) uploaded successfully, and App Store Connect showed it as **Testing** in the FilmPulse Internal group. The owner reported that profile-photo upload worked on the web using a second account and on the physical iPhone. The precise iPhone build and photo persistence after relaunch were not independently verified in the owner's manual check. Separate simulator and local browser tests covered persistence after relaunch and reload. [Build verification](build-verification.md#build-3-profile-photos)
+
+## Reviewer access check — December 6, 2026
+
+A guest opened a shared Lineup in a disposable local fixture. The service required sign-in for a reaction. After fixture email sign-in and a two-thumbs-up reaction, a second process reopened the saved fixture and read the same viewer's reaction. The related sign-in tests used mocked providers. The production native Google availability check returned false. The version 1.0 App Review sign-in fields and notes were empty. Reviewers still need a dedicated account with a sign-in method they can complete independently.
 
 ## Still required before distribution
 
