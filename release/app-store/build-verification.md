@@ -2,7 +2,9 @@
 
 ## Build 5 signing and notification checks
 
-The current provisioning profile for `me.thomasdevito.filmpulse` lacks the Push Notifications entitlement. On December 6, Xcode stopped the signed archive at that check. The FilmPulse App ID needs the capability enabled and a refreshed provisioning profile before the next TestFlight upload.
+The iPhone simulator displayed the approved mirrored hands in the rating sheet and in the selected Rate button. Both double ratings were selectable and fit in the button. Two thumbs down uses a vertical flip of the two-thumbs-up pair.
+
+The final source compiled for a generic iPhone in Release configuration as version 1.0 (5). On December 6, Xcode stopped the signed archive because both installed FilmPulse profiles lacked the Push Notifications entitlement. A download-only refresh did not resolve signing. FilmPulse Internal still listed build 4 as its latest build.
 
 The simulator registered and removed a fictional device, opened Recommendations for the matching account after a notification tap, and kept a different account out of that inbox. Delivery through Apple still needs a device test. The FilmPulse Vercel production settings need `FILMPULSE_APNS_TEAM_ID`, `FILMPULSE_APNS_KEY_ID`, and `FILMPULSE_APNS_PRIVATE_KEY` before the service can send notifications.
 

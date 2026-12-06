@@ -27,8 +27,7 @@ const labels: Record<number, string> = { 2: "Two thumbs up", 1: "Thumbs up", [-1
 const navItems = ["home", "popular", "search", "profile"] as const
 
 function DoubleThumbs({ down = false }: { down?: boolean }) {
-  const Thumb = down ? ThumbsDown : ThumbsUp
-  return <span className="social-two-thumbs" aria-hidden="true"><Thumb className={down ? undefined : "social-thumb-mirrored"} /><Thumb className={down ? "social-thumb-mirrored" : undefined} /></span>
+  return <span className={down ? "social-two-thumbs social-two-thumbs-down" : "social-two-thumbs"} aria-hidden="true" />
 }
 
 function validTermsDocument(value: InformationDocument | null | undefined): value is InformationDocument {
