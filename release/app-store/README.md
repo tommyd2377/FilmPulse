@@ -9,7 +9,7 @@ Prepared for iPhone, version 1.0, bundle ID `me.thomasdevito.filmpulse`. The cur
 - [English (U.S.) product page copy](en-US/listing.md) — name, subtitle, promotional text, description, keywords, categories and URL fields.
 - [Native iPhone screenshots](en-US/screenshots/) — the English (U.S.) draft contains five custom screenshots in each of the medium and large Dynamic Island display sets.
 - [App Review notes and reviewer account preparation](app-review.md).
-- [Terms of Use and community rules draft for owner review](terms-draft.md). The account acceptance flow is available in local testing. Approval of the published wording and hosted activation are pending.
+- [Terms of Use and community rules](terms-draft.md). The owner approved version 1, a 13+ confirmation, Apple's standard app license, and a target of all available countries for the eventual public launch.
 - [Privacy and encryption answers](privacy-answers.md), [age-rating assessment](review-assessment.md) and [moderation operations](moderation-operations.md).
 - [Release build verification](build-verification.md), [simulated service and database results](backend-qa.md), [Xcode and browser test results](testing.md), and [native accessibility review](accessibility.md).
 

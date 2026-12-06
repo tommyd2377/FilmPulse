@@ -26,7 +26,10 @@ test("terms acceptance follows an account across sessions and gates social actio
     assert.deepEqual(first.termsDocument, information.terms)
     assert.deepEqual(first.privacyDocument, information.privacy)
     const token = first.session!.accessToken
-    await assert.rejects(localPost({ action: "reaction", filmId: 666277, value: 2 }, token), { status: 403 })
+    await assert.rejects(localPost({ action: "reaction", filmId: 666277, value: 2 }, token), {
+      status: 403,
+      message: "Update FilmPulse or sign in at getfilmpulse.vercel.app to accept the current terms, then try again.",
+    })
     await assert.rejects(localGet(new URLSearchParams({ view: "recommendationInbox" }), token), { status: 403 })
     await assert.rejects(localPost({ action: "acceptTerms", termsVersion: "outdated" }, token), { status: 400 })
     assert.equal((await localPost({ action: "acceptTerms", termsVersion: TERMS_VERSION }, token)).needsTerms, false)

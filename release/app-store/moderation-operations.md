@@ -2,7 +2,7 @@
 
 This procedure covers report handling for the initial release. The hosted workflow still needs verification. The app's automatic screen is intentionally narrow; human review is still required. Only an authorized operator may use the restricted database functions. Never expose service credentials to a client.
 
-1. Tom checks the comment and profile report queues daily and promptly investigates urgent safety reports. He handles emailed appeals at filmpulsesupport@icloud.com. The queues currently require a manual check. Confirm an access method and backup coverage before launch.
+1. Tom checks the comment and profile report queues daily and promptly investigates urgent safety reports. He handles emailed appeals at filmpulsesupport@icloud.com. When a support or appeal case closes, record its closure date and 90-day deletion date in the private case record. During the daily check, delete due correspondence unless it is needed for an ongoing dispute or legal obligation. Recheck held cases when that reason ends. This procedure covers support correspondence in the operator's control. Verify provider backup and log retention separately. The queues currently require a manual check. Confirm an access method and backup coverage before launch.
 2. An authorized operator can inspect up to 100 open reports per queue using the restricted database connection:
 
    ```sql

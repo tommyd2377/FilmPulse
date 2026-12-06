@@ -1,6 +1,6 @@
 # FilmPulse Terms of Use
 
-Draft for owner review before use on iPhone and the web.
+Version 1. Owner decisions confirmed December 6, 2026, for iPhone and web.
 
 ## Using FilmPulse
 
@@ -22,13 +22,15 @@ You are welcome to disagree about a film. Keep criticism focused on the film and
 
 You can report a comment from its menu on the Comment Board. You can report or block a person from their profile menu. FilmPulse can review reports and restrict the visibility of content or profiles that violate these rules. If you need help with a report, contact FilmPulse Support at filmpulsesupport@icloud.com and include the username and film title where relevant.
 
-If FilmPulse removes your comment or restricts your account, you can appeal by emailing filmpulsesupport@icloud.com. Include your FilmPulse username, the decision you want reviewed and why you think it should be reconsidered. You can email us even if you can’t sign in.
+If FilmPulse removes your comment or restricts your account, you can appeal by emailing filmpulsesupport@icloud.com. Include your FilmPulse username, the decision you want reviewed and why you think it should be reconsidered. You can email us even if you can’t sign in. If your account is restricted, your profile is hidden while the restriction is in effect. You can still delete your account. If the restriction is lifted, your profile and saved content become visible again.
 
 ## Account and privacy
 
 Whether your account is new or existing, you only need to accept these terms once across iPhone and web. If we change what you agree to, such as how we may use your content, we’ll ask you to accept the updated terms. Your existing acceptance still counts when we correct typos or make minor edits that keep the meaning the same.
 
 You can delete your account from Profile settings after verifying your sign-in. FilmPulse's Privacy Policy describes what data is collected, how it is used and how account deletion works. The Privacy Policy is a separate notice about data practices.
+
+If FilmPulse closes, we will give notice in the app when practical and provide time to copy your Lineup.
 
 ## Other services
 
@@ -40,19 +42,21 @@ For help with FilmPulse, contact filmpulsesupport@icloud.com.
 
 ---
 
-## Owner review before use
+## Owner decisions
 
-- Thomas DeVito operates FilmPulse as an independent developer. Choose the launch regions and how people confirm the 13+ age requirement during signup.
-- Confirm whether guests can browse public films and Lineups with visible Terms and Privacy links, with the acceptance checkbox reserved for account use.
-- Confirm whether a restricted profile is hidden while the user can appeal or delete their account, and whether its content is restored if the appeal succeeds.
-- Choose what notice and opportunity to copy a Lineup FilmPulse would offer if the service closes.
-- Choose how long to keep resolved support and appeal email. Verify actual backup and provider log retention separately before stating a period.
-- Decide whether to use Apple's standard app license alongside these service terms. Apple applies its standard EULA when no custom EULA is supplied. [Apple's license agreement guidance](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement)
+- Thomas DeVito operates FilmPulse as an independent developer and intends to launch in all available countries. Confirm legal and platform requirements for each intended market.
+- People confirm they are at least 13 when accepting the terms at account creation. FilmPulse does not ask for their date of birth for this confirmation.
+- Guests may browse public films and Lineups with Terms and Privacy links visible. Account use requires acceptance.
+- A restricted profile is hidden while the restriction is in effect. The person may appeal or delete their account. If the restriction is lifted, their profile and saved content return.
+- If FilmPulse closes, give notice in the app when practical and provide time to copy a Lineup.
+- Delete resolved support and appeal correspondence 90 days after case closure, except where it is needed for an ongoing dispute or a legal obligation. Establish the actual deletion process before representing this as a completed practice. Provider backups and logs require separate verification.
+- Use Apple's standard app license alongside FilmPulse's service terms. [Apple's license agreement guidance](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement)
 
 ## Release checks
 
 - Verify that removing content or deleting an account ends its display throughout FilmPulse, including public Lineups, activity and profiles. Document backup retention separately in the privacy policy.
 - Tom has confirmed daily checks of in-app reports and that he will handle emailed appeals. Verify report and block flows in the release build and document the appeal process.
 - Finalize the privacy policy against actual provider, retention and deletion practices. Check local age and privacy requirements for the launch regions, including whether separate consent is required and how it can be withdrawn.
+- Verify the 13+ confirmation on the physical iPhone and put the support correspondence deletion process into operation.
 - Test account-level acceptance for new and existing users on the release candidate. Verify that a meaningful change prompts once across iPhone and web and a minor wording edit preserves the existing acceptance.
 - Obtain appropriate legal review for the intended regions before publishing. Apple requires user-generated-content safeguards and an accessible privacy policy. [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#user-generated-content)

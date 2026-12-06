@@ -13,6 +13,7 @@ test("hosted profile creation requires the current accepted terms when enabled",
   const user = { id: "00000000-0000-0000-0000-000000000001", is_anonymous: false }
   let viewer: { handle: string; name: string } | null = null
   let acceptedVersion: string | null = null
+  let accountRestricted = false
   let creations = 0
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, options?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url)
@@ -20,7 +21,7 @@ test("hosted profile creation requires the current accepted terms when enabled",
     if (url.pathname === "/auth/v1/user") return Response.json(user)
     const body = JSON.parse(String(options?.body || "{}"))
     if (url.pathname === "/rest/v1/rpc/filmpulse_social" && body.p_action === "session") return Response.json({ viewer })
-    if (url.pathname === "/rest/v1/rpc/filmpulse_profile_reports") return Response.json({ accountRestricted: false })
+    if (url.pathname === "/rest/v1/rpc/filmpulse_profile_reports") return Response.json({ accountRestricted })
     if (url.pathname === "/rest/v1/rpc/filmpulse_terms") {
       if (body.p_action === "status") return Response.json({ acceptedVersion })
       if (body.p_action === "createProfile") {
@@ -57,6 +58,12 @@ test("hosted profile creation requires the current accepted terms when enabled",
     await assert.rejects(hostedPost({ action: "reaction", filmId: 666277, value: 2 }, "test-access"), { status: 403 })
     await assert.rejects(hostedPost({ action: "acceptTerms" }, "test-access"), { status: 400 })
     assert.equal((await hostedPost({ action: "acceptTerms", termsVersion: TERMS_VERSION }, "test-access")).needsTerms, false)
+    accountRestricted = true
+    await assert.rejects(hostedPost({ action: "reaction", filmId: 666277, value: 2 }, "test-access"), {
+      status: 403,
+      message: "This profile is unavailable.",
+    })
+    accountRestricted = false
     process.env.FILMPULSE_TERMS_ENFORCEMENT_VERSION = "old"
     await assert.rejects(hostedPost({ action: "reaction", filmId: 666277, value: 2 }, "test-access"), { status: 503 })
     delete process.env.FILMPULSE_TERMS_ENFORCEMENT_VERSION

@@ -93,7 +93,8 @@ export async function POST(request: NextRequest) {
     }
     if (termsEnabled()) {
       const account = await (local ? localGet : hostedGet)(new URLSearchParams({ view: "session" }), token)
-      if (account.needsTerms || account.needsProfile || account.accountRestricted) throw new SocialError(TERMS_ERROR, 403)
+      if (account.accountRestricted) throw new SocialError("This profile is unavailable.", 403)
+      if (account.needsTerms || account.needsProfile) throw new SocialError(TERMS_ERROR, 403)
     }
     const photo = await photoBytes(request)
     const result = local ? await localAvatarUpload(photo, token) : await hostedAvatarUpload(photo, verifiedUser!)

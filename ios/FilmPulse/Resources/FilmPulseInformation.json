@@ -21,7 +21,8 @@
           "FilmPulse uses Supabase for authentication and storage. Signing in uses an email address or an identity from the Apple or Google account you choose. FilmPulse uses your account identifier to save your profile and keep you signed in. On iPhone, session credentials are stored in the Keychain. The website uses session cookies.",
           "When you search while signed in, FilmPulse receives the search term with your account session. It uses that session to respect blocks when you search for people. Movie and TV searches sent to TMDB include the search term and omit your FilmPulse account ID.",
           "Your display name, username and Lineup are public. If you add a bio, it appears on your public profile. You can change or remove it in Edit profile. Your reactions and comments can appear on film pages and in social activity. FilmPulse uses follows and film choices to build your Home feed and Friends’ Picks. People can see whom you follow and who follows you when they sign in.",
-          "If you add a profile picture, anyone who can see your profile can see the picture. FilmPulse receives the photo you select, crops it to a square and discards embedded details such as location. Replacing your picture replaces the stored image. Deleting your account removes the picture from the active database."
+          "If you add a profile picture, anyone who can see your profile can see the picture. FilmPulse receives the photo you select, crops it to a square and discards embedded details such as location. Replacing your picture replaces the stored image. Deleting your account removes the picture from the active database.",
+          "To create an account, you confirm that you are at least 13 and accept the terms. FilmPulse records your acceptance and its version for your account. It does not ask for your date of birth for this confirmation."
         ]
       },
       {
@@ -33,7 +34,8 @@
       {
         "heading": "Reports and support",
         "paragraphs": [
-          "If you report a comment or profile, FilmPulse records which account filed the report and what was reported so it can investigate. If you email support, your message includes your email address and the details you choose to share."
+          "If you report a comment or profile, FilmPulse records which account filed the report and what was reported so it can investigate. If you email support, your message includes your email address and the details you choose to share.",
+          "FilmPulse plans to delete support and appeal correspondence 90 days after a case closes, unless it is needed for an ongoing dispute or a legal obligation. Provider backups and logs may have separate retention periods."
         ]
       },
       {
@@ -104,14 +106,15 @@
         "heading": "Reports, blocking and appeals",
         "paragraphs": [
           "You can report a comment from its menu on the Comment Board. You can report or block a person from their profile menu. FilmPulse can review reports and restrict the visibility of content or profiles that violate these rules. If you need help with a report, contact FilmPulse Support at filmpulsesupport@icloud.com and include the username and film title where relevant.",
-          "If FilmPulse removes your comment or restricts your account, you can appeal by emailing filmpulsesupport@icloud.com. Include your FilmPulse username, the decision you want reviewed and why you think it should be reconsidered. You can email us even if you can’t sign in."
+          "If FilmPulse removes your comment or restricts your account, you can appeal by emailing filmpulsesupport@icloud.com. Include your FilmPulse username, the decision you want reviewed and why you think it should be reconsidered. You can email us even if you can’t sign in. If your account is restricted, your profile is hidden while the restriction is in effect. You can still delete your account. If the restriction is lifted, your profile and saved content become visible again."
         ]
       },
       {
         "heading": "Account and privacy",
         "paragraphs": [
           "Whether your account is new or existing, you only need to accept these terms once across iPhone and web. If we change what you agree to, such as how we may use your content, we’ll ask you to accept the updated terms. Your existing acceptance still counts when we correct typos or make minor edits that keep the meaning the same.",
-          "You can delete your account from Profile settings after verifying your sign-in. FilmPulse's Privacy Policy describes what data is collected, how it is used and how account deletion works. The Privacy Policy is a separate notice about data practices."
+          "You can delete your account from Profile settings after verifying your sign-in. FilmPulse's Privacy Policy describes what data is collected, how it is used and how account deletion works. The Privacy Policy is a separate notice about data practices.",
+          "If FilmPulse closes, we will give notice in the app when practical and provide time to copy your Lineup."
         ]
       },
       {

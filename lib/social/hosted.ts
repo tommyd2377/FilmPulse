@@ -95,7 +95,8 @@ export async function hostedGet(params: URLSearchParams, token?: string | null):
     if (!user) throw new SocialError("Please sign in to continue.", 401)
     if (termsEnabled()) {
       const session = await socialSession(user)
-      if (session.needsTerms || session.needsProfile || session.accountRestricted) throw new SocialError(TERMS_ERROR, 403)
+      if (session.accountRestricted) throw new SocialError("This profile is unavailable.", 403)
+      if (session.needsTerms || session.needsProfile) throw new SocialError(TERMS_ERROR, 403)
     }
     if (view === "recommendationRecipients") return recommendationRpc("recipients", user.id)
     if (view === "recommendationInbox") return recommendationRpc("inbox", user.id)
@@ -218,7 +219,8 @@ export async function hostedPost(body: Record<string, unknown>, token?: string |
       const result = await rpc("createProfile", user.id, { ...body, version: TERMS_VERSION }, "filmpulse_terms")
       return { ...result, termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: false }
     }
-    if (session.needsTerms || session.needsProfile || session.accountRestricted) throw new SocialError(TERMS_ERROR, 403)
+    if (session.accountRestricted) throw new SocialError("This profile is unavailable.", 403)
+    if (session.needsTerms || session.needsProfile) throw new SocialError(TERMS_ERROR, 403)
   }
   if (action === "reportProfile") {
     const { database } = await clients()

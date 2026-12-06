@@ -2908,12 +2908,12 @@ private struct TermsAgreementControls: View {
             Button { store.termsAccepted.toggle() } label: {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: store.termsAccepted ? "checkmark.square.fill" : "square")
-                    Text("I agree to the FilmPulse Terms of Use and acknowledge the Privacy Policy")
+                    Text("I confirm I’m at least 13, agree to the FilmPulse Terms of Use and acknowledge the Privacy Policy")
                         .multilineTextAlignment(.leading)
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("I agree to the FilmPulse Terms of Use and acknowledge the Privacy Policy")
+            .accessibilityLabel("I confirm I’m at least 13, agree to the FilmPulse Terms of Use and acknowledge the Privacy Policy")
             .accessibilityValue(store.termsAccepted ? "Checked" : "Unchecked")
             .accessibilityIdentifier("auth.acceptTermsCheckbox")
             .disabled(store.termsDocument == nil || store.privacyDocument == nil)

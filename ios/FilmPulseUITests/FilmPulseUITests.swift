@@ -354,6 +354,7 @@ final class FilmPulseUITests: XCTestCase {
         let checkbox = app.buttons["auth.acceptTermsCheckbox"]
         let continueButton = app.buttons["auth.continueTerms"]
         XCTAssertTrue(checkbox.waitForExistence(timeout: 10))
+        XCTAssertTrue(checkbox.label.contains("at least 13"))
         XCTAssertFalse(continueButton.isEnabled)
         XCTAssertTrue(app.buttons["Delete account"].exists)
         let signOut = app.buttons["Sign out"]
@@ -407,6 +408,7 @@ final class FilmPulseUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You must be at least 13 to create an account."].exists)
         XCTAssertTrue(app.buttons["Delete account"].exists)
         let checkbox = app.buttons["auth.acceptTermsCheckbox"]
+        XCTAssertTrue(checkbox.label.contains("at least 13"))
         if !checkbox.isHittable { app.swipeUp() }
         checkbox.tap()
         XCTAssertTrue(create.isEnabled)
