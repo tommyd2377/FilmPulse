@@ -154,6 +154,7 @@ private struct FilmPrimaryButtonStyle: ButtonStyle {
 private struct FilmSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
+            .frame(maxWidth: .infinity)
             .background(filmBackground.ignoresSafeArea())
             .foregroundStyle(filmText)
     }
@@ -1476,6 +1477,8 @@ struct PersonRow: View {
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(filmSecondary)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }.buttonStyle(.plain).background(filmPanel)
         Divider().overlay(filmBorder)
     }
@@ -1979,7 +1982,6 @@ struct FilmScreen: View {
                 } else { FilmHeartbeat().padding(40) }
             }
         }
-        .frame(maxWidth: .infinity)
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showReactions, onDismiss: { store.presentPendingSignIn() }) {
@@ -2416,6 +2418,8 @@ struct PeopleScreen: View {
                                         Spacer()
                                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(filmSecondary)
                                     }.padding(14)
+                                        .frame(maxWidth: .infinity)
+                                        .contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                                 Divider().overlay(filmBorder)
                             }

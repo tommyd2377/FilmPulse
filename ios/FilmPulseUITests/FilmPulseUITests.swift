@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import Network
 
 @MainActor
 final class FilmPulseUITests: XCTestCase {
@@ -92,7 +93,11 @@ final class FilmPulseUITests: XCTestCase {
         query.tap()
         query.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Past Lives".count))
         query.typeText("Maya")
-        XCTAssertTrue(app.staticTexts["Maya Chen"].waitForExistence(timeout: 10) || app.buttons.containing(.staticText, identifier: "Maya Chen").firstMatch.exists)
+        let person = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Maya Chen")).firstMatch
+        XCTAssertTrue(person.waitForExistence(timeout: 10))
+        person.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["profile.follow"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["@maya"].firstMatch.exists)
     }
 
     func testFilmCanReturnToTheLineupWithAnEdgeSwipe() {
@@ -132,6 +137,68 @@ final class FilmPulseUITests: XCTestCase {
         XCTAssertTrue(firstFilm.waitForExistence(timeout: 8))
         XCTAssertEqual(popularTitle.frame.midY, headerY, accuracy: 1)
         XCTAssertEqual(popularTab.frame, tabFrame)
+    }
+
+    func testProfileLoadingBackgroundFillsScreen() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        let ready = expectation(description: "Local fixture is ready")
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.fulfill() }
+        }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
+                let request = String(data: data ?? Data(), encoding: .utf8) ?? ""
+                let delay: Double = request.contains("view=profile") ? 30 : 0
+                DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+                    let body = "{}"
+                    let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+                    connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
+                        connection.cancel()
+                    })
+                }
+            }
+        }
+        listener.start(queue: .global())
+        defer { listener.cancel() }
+        wait(for: [ready], timeout: 5)
+        let port = try XCTUnwrap(listener.port)
+        let delayedEndpoint = "http://127.0.0.1:\(port.rawValue)"
+
+        let app = XCUIApplication()
+        app.launchEnvironment["FILMPULSE_API_URL"] = delayedEndpoint
+        app.launchArguments = ["-filmPulseUITest", "-filmPulseOpen", delayedEndpoint + "/social/lineup/maya"]
+        app.launch()
+
+        let profile = element("screen.profile", in: app)
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+        let loading = profile.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Loading"))
+            .firstMatch
+        XCTAssertTrue(loading.waitForExistence(timeout: 10))
+
+        let screenshot = try XCTUnwrap(app.screenshot().image.cgImage)
+        let y = screenshot.height / 2
+        let center = try pixel(in: screenshot, x: screenshot.width / 2, y: y)
+        let left = try pixel(in: screenshot, x: screenshot.width / 10, y: y)
+        let right = try pixel(in: screenshot, x: screenshot.width * 9 / 10, y: y)
+        XCTAssertGreaterThan(center[0], 20)
+        for channel in 0..<3 {
+            XCTAssertEqual(left[channel], center[channel], accuracy: 5)
+            XCTAssertEqual(right[channel], center[channel], accuracy: 5)
+        }
+    }
+
+    private func pixel(in image: CGImage, x: Int, y: Int) throws -> [Int] {
+        let crop = try XCTUnwrap(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8,
+                                             bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return bytes.map(Int.init)
     }
 
     func testGuestAppearancePreferencePersistsAcrossLaunches() {
