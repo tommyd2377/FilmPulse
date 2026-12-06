@@ -1,8 +1,8 @@
 # Moderation operations draft
 
-This is an operator procedure to prepare before public release, not evidence that a moderator is staffed or that a hosted environment has been configured. The app's automatic screen is intentionally narrow; human review is still required. Only an authorized operator may use the restricted database functions. Never expose service credentials to a client.
+This procedure covers report handling for the initial release. The hosted workflow still needs verification. The app's automatic screen is intentionally narrow; human review is still required. Only an authorized operator may use the restricted database functions. Never expose service credentials to a client.
 
-1. The owner designates a responsible moderator, a backup, a support contact, coverage and response target. Check both queues at the agreed frequency and promptly investigate urgent safety reports. No alerting or automatic review is currently implemented.
+1. Tom checks the comment and profile report queues daily and promptly investigates urgent safety reports. He handles emailed appeals at filmpulsesupport@icloud.com. The queues currently require a manual check. Confirm an access method and backup coverage before launch.
 2. An authorized operator can inspect up to 100 open reports per queue using the restricted database connection:
 
    ```sql
@@ -31,4 +31,4 @@ This is an operator procedure to prepare before public release, not evidence tha
    select public.filmpulse_moderation('status', '<comment-uuid>'::uuid, 'reviewed');
    ```
 
-The queues return at most 100 items per status, ordered by most recent. To avoid older reports being missed, clear or change status as reports are processed and check all relevant statuses. Define a documented appeal and restoration process before launch. No live operator action has been performed as part of local testing.
+The queues return at most 100 items per status, ordered by most recent. To avoid older reports being missed, clear or change status as reports are processed and check all relevant statuses. Document how emailed appeals are reviewed and how content or profiles are restored before launch. No live operator action has been performed as part of local testing.

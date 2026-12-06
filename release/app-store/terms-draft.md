@@ -42,7 +42,7 @@ For help with FilmPulse, contact filmpulsesupport@icloud.com.
 
 - Confirm the operator identity, intended regions and any stronger local age or parental-consent requirements. The minimum account age of 13 alone does not resolve those requirements.
 - Decide what rights FilmPulse needs to display user-submitted content and how those rights end when content or an account is deleted. Have the wording reviewed before use.
-- Confirm who handles in-app reports and emailed appeals, and how often they are checked. Verify report and block flows in the release build.
+- Tom has confirmed daily checks of in-app reports and that he will handle emailed appeals. Verify report and block flows in the release build and document the appeal process.
 - Review what happens to a user's profile and saved content if access is restricted, if FilmPulse changes, or if the service closes.
 - Finalize the privacy policy against actual provider, retention and deletion practices. A privacy notice and agreement to terms serve different purposes. Determine what privacy consent is needed and how it can be withdrawn. Decide how to present notices to guests.
 - Implement and test account-level acceptance for new and existing users, recording the accepted terms version and time. Verify that a meaningful change prompts once across iPhone and web and a minor wording edit preserves the existing acceptance.
