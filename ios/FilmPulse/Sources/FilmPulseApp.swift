@@ -1633,9 +1633,9 @@ private struct ReactionIcon: View {
         if abs(value) == 2 {
             HStack(spacing: 0) {
                 Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
-                    .scaleEffect(x: value < 0 ? -1 : 1, y: 1)
-                Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
                     .scaleEffect(x: value < 0 ? 1 : -1, y: 1)
+                Image(systemName: value < 0 ? "hand.thumbsdown" : "hand.thumbsup")
+                    .scaleEffect(x: value < 0 ? -1 : 1, y: 1)
             }
             .accessibilityHidden(true)
         } else {
