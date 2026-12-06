@@ -28,7 +28,7 @@ const navItems = ["home", "popular", "search", "profile"] as const
 
 function DoubleThumbs({ down = false }: { down?: boolean }) {
   const Thumb = down ? ThumbsDown : ThumbsUp
-  return <span className="social-two-thumbs" aria-hidden="true"><Thumb className={down ? undefined : "social-thumb-mirrored"} /><Thumb className={down ? "social-thumb-mirrored" : undefined} /></span>
+  return <span className="social-two-thumbs" aria-hidden="true"><Thumb className={down ? "social-thumb-mirrored" : undefined} /><Thumb className={down ? undefined : "social-thumb-mirrored"} /></span>
 }
 
 function validTermsDocument(value: InformationDocument | null | undefined): value is InformationDocument {
