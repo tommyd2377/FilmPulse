@@ -60,3 +60,30 @@ test("renaming a comment reporter keeps its existing report attached", async () 
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test("profile bio is normalized, moderated, visible and preserved for legacy clients", async () => {
+  const previous = process.cwd()
+  const directory = await mkdtemp(join(tmpdir(), "filmpulse-profile-bio-"))
+  process.chdir(directory)
+  try {
+    const maya = (await localPost({ action: "verifyCode", email: "maya@example.test", code: "112233" })).session!.accessToken
+    const julian = (await localPost({ action: "verifyCode", email: "julian@example.test", code: "112233" })).session!.accessToken
+    const profile = { action: "profile", name: "Maya Chen", handle: "maya" }
+    await assert.rejects(localPost({ ...profile, bio: "hello" }), { status: 401 })
+    await assert.rejects(localPost({ ...profile, bio: "😀".repeat(151) }, maya), { status: 400 })
+    await assert.rejects(localPost({ ...profile, bio: "I will kill you" }, maya), { status: 400 })
+    await assert.rejects(localPost({ ...profile, bio: null }, maya), { status: 400 })
+    const bio = `🎬\n${"😀".repeat(148)}`
+    const saved = await localPost({ ...profile, bio: `  🎬\r\n${"😀".repeat(148)}  ` }, maya)
+    assert.equal(saved.viewer?.bio, bio)
+    assert.equal((await localGet(new URLSearchParams({ view: "profile", handle: "maya" }))).profile?.bio, bio)
+    assert.equal((await localGet(new URLSearchParams({ view: "profile", handle: "maya" }), julian)).profile?.bio, bio)
+    assert.equal((await localPost(profile, maya)).viewer?.bio, bio)
+    await localPost({ action: "block", handle: "julian" }, maya)
+    await assert.rejects(localGet(new URLSearchParams({ view: "profile", handle: "maya" }), julian), { status: 404 })
+    assert.equal((await localPost({ ...profile, bio: " \r\n " }, maya)).viewer?.bio, "")
+  } finally {
+    process.chdir(previous)
+    await rm(directory, { recursive: true, force: true })
+  }
+})

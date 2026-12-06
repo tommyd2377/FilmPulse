@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import sharp from "sharp"
-import { hostedAvatarUpload, hostedPost, hostedUser } from "@/lib/social/hosted"
+import { hostedAvatarUpload, hostedGet, hostedPost, hostedUser } from "@/lib/social/hosted"
 import { localAvatarUpload } from "@/lib/social/local-avatar"
 import { localGet, localPost } from "@/lib/social/local"
 import { SocialError, type SocialResponse } from "@/lib/social/types"
+import { TERMS_ERROR, termsEnabled } from "@/lib/social/terms"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -89,6 +90,10 @@ export async function POST(request: NextRequest) {
       session = renewal.session
       token = session.accessToken
       await authenticate()
+    }
+    if (termsEnabled()) {
+      const account = await (local ? localGet : hostedGet)(new URLSearchParams({ view: "session" }), token)
+      if (account.needsTerms || account.needsProfile || account.accountRestricted) throw new SocialError(TERMS_ERROR, 403)
     }
     const photo = await photoBytes(request)
     const result = local ? await localAvatarUpload(photo, token) : await hostedAvatarUpload(photo, verifiedUser!)

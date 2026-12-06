@@ -4,15 +4,18 @@ import Image from "next/image"
 import { useState, type MouseEvent } from "react"
 import information from "@/ios/FilmPulse/Resources/FilmPulseInformation.json"
 
-type InformationKind = "privacy" | "support"
+type InformationKind = "privacy" | "support" | "terms"
+export type InformationDocument = { title: string; sections: { heading: string; paragraphs: string[] }[] }
 
-export function FilmPulseInformation({ kind, supportEmail = information.supportEmail, onNavigate }: {
+export function FilmPulseInformation({ kind, supportEmail = information.supportEmail, onNavigate, document }: {
   kind: InformationKind
   supportEmail?: string
   onNavigate?: (kind: InformationKind) => void
+  document?: InformationDocument | null
 }) {
   const [copyStatus, setCopyStatus] = useState("")
-  const page = information[kind]
+  const page = kind === "terms" ? document : document || information[kind]
+  if (!page) return null
 
   function openPage(event: MouseEvent<HTMLAnchorElement>, destination: InformationKind) {
     if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

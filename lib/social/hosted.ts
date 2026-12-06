@@ -3,7 +3,8 @@ import { supabaseClient } from "@/lib/discovery/supabase-store"
 import { SocialError, type Film, type SocialResponse } from "./types"
 import { appleTokenSubject, revokeAppleAccount } from "./apple"
 import { getCatalogFilm, listCatalogFilms, searchRecommendationMedia, getRecommendationMedia } from "./catalog"
-import { validateComment, validateProfileText } from "./moderation"
+import { normalizeProfileBio, validateComment, validateProfileText } from "./moderation"
+import { requireCurrentTerms, TERMS_DOCUMENTS, TERMS_ERROR, TERMS_VERSION, termsEnabled } from "./terms"
 
 async function clients() {
   const connection = await getSupabaseConnection(false)
@@ -36,9 +37,9 @@ export async function deleteVerifiedAccount(token: string, userId: string): Prom
   if (deleted.error) throw new SocialError("Account deletion could not be completed. Please sign in and try again.", 503)
   return { viewer: null, message: "Account deleted." }
 }
-async function rpc<T = SocialResponse>(action: string, uid: string | null, args: object): Promise<T> {
+async function rpc<T = SocialResponse>(action: string, uid: string | null, args: object, procedure = "filmpulse_social"): Promise<T> {
   const { database } = await clients()
-  const { data, error } = await database.rpc("filmpulse_social", { p_action: action, p_uid: uid, p_args: args })
+  const { data, error } = await database.rpc(procedure, { p_action: action, p_uid: uid, p_args: args })
   if (error) {
     const status = /^P04\d\d$/.test(error.code) ? Number(error.code.slice(2)) : error.code === "23505" ? 409 : 503
     const message = action === "profile" && error.code === "23505" ? "That username is already taken." : error.message
@@ -73,11 +74,12 @@ async function recommendationRpc(action: string, uid: string, args: object = {})
 }
 async function socialSession(user: Awaited<ReturnType<typeof hostedUser>>): Promise<SocialResponse> {
   const result = await rpc("session", user?.id ?? null, {})
-  if (!user) return { ...result, needsProfile: false, accountRestricted: false, accountDeletionMethod: null }
+  if (!user) return { ...result, needsProfile: false, accountRestricted: false, accountDeletionMethod: null, ...(termsEnabled() ? { termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: false } : {}) }
   const { database } = await clients()
   const { data, error } = await database.rpc("filmpulse_profile_reports", { p_action: "state", p_uid: user.id, p_args: {} })
   if (error || typeof data?.accountRestricted !== "boolean") throw new SocialError("Account status is unavailable.", 503)
-  return { ...result, accountRestricted: data.accountRestricted, needsProfile: !data.accountRestricted && !result.viewer, accountDeletionMethod: accountDeletionMethod(user) }
+  const terms = termsEnabled() ? await rpc<{ acceptedVersion: string | null }>("status", user.id, {}, "filmpulse_terms") : null
+  return { ...result, accountRestricted: data.accountRestricted, needsProfile: !data.accountRestricted && !result.viewer, accountDeletionMethod: accountDeletionMethod(user), ...(terms ? { termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: !!result.viewer && terms.acceptedVersion !== TERMS_VERSION } : {}) }
 }
 async function ensureFilms(filmIds: number[], fresh?: Film) {
   const { missing } = await rpc<{ missing: number[] }>("films_missing", null, { filmIds })
@@ -91,6 +93,10 @@ export async function hostedGet(params: URLSearchParams, token?: string | null):
   const user = await hostedUser(token); const uid = user?.id ?? null; const view = params.get("view") || "session"
   if (view === "recommendationRecipients" || view === "recommendationInbox" || view === "recommendationSearch") {
     if (!user) throw new SocialError("Please sign in to continue.", 401)
+    if (termsEnabled()) {
+      const session = await socialSession(user)
+      if (session.needsTerms || session.needsProfile || session.accountRestricted) throw new SocialError(TERMS_ERROR, 403)
+    }
     if (view === "recommendationRecipients") return recommendationRpc("recipients", user.id)
     if (view === "recommendationInbox") return recommendationRpc("inbox", user.id)
     const kind = params.get("kind")
@@ -98,7 +104,16 @@ export async function hostedGet(params: URLSearchParams, token?: string | null):
     return { media: await searchRecommendationMedia(kind, params.get("q") || "") }
   }
   if (view === "session") return socialSession(user)
-  if (view === "home") return rpc("home", uid, { cursor: params.get("cursor") })
+  if (view === "home") {
+    const result = await rpc("home", uid, { cursor: params.get("cursor") })
+    // A feed credit can identify a blocked user; their bio belongs on their profile.
+    if (result.feed) result.feed = result.feed.map(item => {
+      if (!item.credit) return item
+      const { bio: _bio, ...credit } = item.credit
+      return { ...item, credit }
+    })
+    return result
+  }
   if (view === "profile") {
     const result = await rpc("profile_get", uid, { handle: params.get("handle") })
     return result.viewer && result.profile && result.viewer.handle === result.profile.handle ? { ...result, shared: [] } : result
@@ -188,6 +203,23 @@ export async function hostedPost(body: Record<string, unknown>, token?: string |
     }
     return deleteVerifiedAccount(token!, user.id)
   }
+  if (termsEnabled()) {
+    const session = await socialSession(user)
+    if (action === "acceptTerms") {
+      requireCurrentTerms(body.termsVersion)
+      if (!session.viewer) throw new SocialError("Create a profile to continue.", 403)
+      await rpc("accept", user.id, { version: TERMS_VERSION }, "filmpulse_terms")
+      return { viewer: session.viewer, termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: false }
+    }
+    if (action === "profile" && session.needsProfile) {
+      requireCurrentTerms(body.termsVersion)
+      validateProfileText(body.name); validateProfileText(body.handle)
+      if (Object.hasOwn(body, "bio")) body.bio = normalizeProfileBio(body.bio)
+      const result = await rpc("createProfile", user.id, { ...body, version: TERMS_VERSION }, "filmpulse_terms")
+      return { ...result, termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: false }
+    }
+    if (session.needsTerms || session.needsProfile || session.accountRestricted) throw new SocialError(TERMS_ERROR, 403)
+  }
   if (action === "reportProfile") {
     const { database } = await clients()
     const { data, error } = await database.rpc("filmpulse_profile_reports", { p_action: "report", p_uid: user.id, p_args: { handle: String(body.handle || "") } })
@@ -197,7 +229,13 @@ export async function hostedPost(body: Record<string, unknown>, token?: string |
     }
     return data as SocialResponse
   }
-  if (action === "profile") { validateProfileText(body.name); validateProfileText(body.handle) }
+  if (action === "profile") {
+    validateProfileText(body.name); validateProfileText(body.handle)
+    if (Object.hasOwn(body, "bio")) {
+      body.bio = normalizeProfileBio(body.bio)
+      return rpc("profile", user.id, body, "filmpulse_profile_bio")
+    }
+  }
   if (action === "sendRecommendation") {
     if (body.mediaType !== "movie" && body.mediaType !== "tv") throw new SocialError("Choose movies or TV.")
     if (typeof body.mediaId !== "number") throw new SocialError("Title not found.", 404)

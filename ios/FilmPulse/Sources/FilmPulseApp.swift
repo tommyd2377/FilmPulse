@@ -287,6 +287,7 @@ struct Film: Codable, Identifiable, Hashable {
 struct Person: Codable, Identifiable, Hashable {
     let handle: String
     let name: String
+    let bio: String?
     let avatarUrl: String?
     let followers: Int?
     let following: Int?
@@ -364,6 +365,10 @@ struct SocialResponse: Codable {
     var recommendations: [PrivateRecommendation]?
     var media: [RecommendationMedia]?
     var needsProfile: Bool?
+    var termsVersion: String?
+    var needsTerms: Bool?
+    var termsDocument: InformationDocument?
+    var privacyDocument: InformationDocument?
     var accountRestricted: Bool?
     var accountDeletionMethod: String?
     var session: Session?
@@ -378,6 +383,10 @@ private struct GoogleResponse: Decodable {
     let session: Session?
     let viewer: Person?
     let needsProfile: Bool?
+    let termsVersion: String?
+    let needsTerms: Bool?
+    let termsDocument: InformationDocument?
+    let privacyDocument: InformationDocument?
     let accountRestricted: Bool?
     let error: String?
 }
@@ -457,6 +466,11 @@ final class FilmStore: ObservableObject {
     @Published var codeSent = false
     @Published var googleAvailable: Bool?
     @Published var needsProfile = false
+    @Published var termsVersion: String?
+    @Published var termsDocument: InformationDocument?
+    @Published var privacyDocument: InformationDocument?
+    @Published var needsTerms = false
+    @Published var termsAccepted = false
     @Published var accountRestricted = false
     @Published var profileName = ""
     @Published var profileHandle = ""
@@ -508,6 +522,10 @@ final class FilmStore: ObservableObject {
 
     private func persistSession(_ value: Session?) {
         session = value
+        if value == nil {
+            needsTerms = false
+            termsAccepted = false
+        }
         guard !usesEphemeralSession else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -586,11 +604,16 @@ final class FilmStore: ObservableObject {
     func refreshViewer() async {
         do {
             let result = try await request(["view": "session"])
+            updateTerms(version: result.termsVersion, needed: result.needsTerms, document: result.termsDocument, privacy: result.privacyDocument)
             viewer = result.viewer
             accountRestricted = result.accountRestricted == true
             if accountRestricted { needsProfile = false; showAuth = false; tab = .profile; path = [] }
             else if result.needsProfile == true {
                 needsProfile = true
+                showWelcome = false
+                showAuth = true
+            } else if needsTerms, viewer != nil {
+                showWelcome = false
                 showAuth = true
             }
         } catch {
@@ -599,6 +622,11 @@ final class FilmStore: ObservableObject {
     }
 
     func requireSignIn(_ action: PendingAction, afterSheetDismissal: Bool = false) -> Bool {
+        if needsTerms {
+            pending = action
+            if !afterSheetDismissal { showAuth = true }
+            return false
+        }
         guard viewer != nil else {
             if accountRestricted { tab = .profile; path = []; return false }
             pending = action
@@ -609,7 +637,15 @@ final class FilmStore: ObservableObject {
     }
 
     func presentPendingSignIn() {
-        if viewer == nil && pending != nil { showAuth = true }
+        if (viewer == nil || needsTerms) && pending != nil { showAuth = true }
+    }
+
+    private func updateTerms(version: String?, needed: Bool?, document: InformationDocument?, privacy: InformationDocument?) {
+        if termsVersion != version || termsDocument != document || privacyDocument != privacy { termsAccepted = false }
+        termsVersion = version
+        needsTerms = version != nil && needed == true
+        termsDocument = version == nil ? nil : document
+        privacyDocument = version == nil ? nil : privacy
     }
 
     private func googleRequest(check: Bool = false, body: [String: Any]? = nil, method: String = "POST", authenticated: Bool = false) async throws -> GoogleResponse {
@@ -708,11 +744,15 @@ final class FilmStore: ObservableObject {
             let result = try await googleRequest(body: ["code": credentials.code, "verifier": credentials.verifier, "state": credentials.state])
             guard let authenticated = result.session else { throw ClientError.invalidResponse }
             persistSession(authenticated)
+            updateTerms(version: result.termsVersion, needed: result.needsTerms, document: result.termsDocument, privacy: result.privacyDocument)
             viewer = result.viewer
             accountRestricted = result.accountRestricted == true
             if accountRestricted { needsProfile = false; showAuth = false; showEmail = false; tab = .profile; path = []; pending = nil }
             else if result.needsProfile == true {
                 needsProfile = true
+            } else if needsTerms {
+                showEmail = false
+                showAuth = true
             } else if viewer != nil {
                 showAuth = false
                 showEmail = false
@@ -743,6 +783,7 @@ final class FilmStore: ObservableObject {
             let result = try await request(body: ["action": "verifyCode", "email": email.trimmingCharacters(in: .whitespacesAndNewlines), "code": code])
             guard let authenticated = result.session else { throw ClientError.invalidResponse }
             persistSession(authenticated)
+            updateTerms(version: result.termsVersion, needed: result.needsTerms, document: result.termsDocument, privacy: result.privacyDocument)
             viewer = result.viewer
             if viewer == nil { await refreshViewer() }
             code = ""
@@ -750,6 +791,8 @@ final class FilmStore: ObservableObject {
             if accountRestricted { needsProfile = false; showAuth = false; showEmail = false; tab = .profile; path = []; pending = nil }
             else if viewer == nil {
                 needsProfile = true
+            } else if needsTerms {
+                showEmail = false
             } else {
                 showAuth = false
                 showEmail = false
@@ -782,11 +825,14 @@ final class FilmStore: ObservableObject {
             let response = try await request(body: ["action": "apple", "idToken": idToken, "nonce": nonce])
             guard let authenticated = response.session else { throw ClientError.invalidResponse }
             persistSession(authenticated)
+            updateTerms(version: response.termsVersion, needed: response.needsTerms, document: response.termsDocument, privacy: response.privacyDocument)
             viewer = response.viewer
             if viewer == nil { await refreshViewer() }
             if accountRestricted { needsProfile = false; showAuth = false; tab = .profile; path = []; pending = nil }
             else if viewer == nil {
                 needsProfile = true
+            } else if needsTerms {
+                showEmail = false
             } else {
                 showAuth = false
                 await performPending()
@@ -797,25 +843,47 @@ final class FilmStore: ObservableObject {
     }
 
     func createProfile() async {
+        guard termsVersion == nil || (termsAccepted && termsDocument != nil && privacyDocument != nil) else { return }
         busy = true
         defer { busy = false }
         do {
-            let response = try await request(body: [
+            var body: [String: Any] = [
                 "action": "profile",
                 "name": profileName.trimmingCharacters(in: .whitespacesAndNewlines),
                 "handle": profileHandle.trimmingCharacters(in: .whitespacesAndNewlines)
-            ])
+            ]
+            if let termsVersion { body["termsVersion"] = termsVersion }
+            let response = try await request(body: body)
             viewer = response.viewer ?? response.profile
             guard viewer != nil else { throw ClientError.invalidResponse }
             needsProfile = false
+            needsTerms = false
+            termsAccepted = false
             showEmail = false
             showAuth = false
             await performPending()
         } catch { self.error = error.localizedDescription }
     }
 
+    func acceptTerms() async {
+        guard let termsVersion, termsDocument != nil, privacyDocument != nil, termsAccepted, !busy, let previousHandle = viewer?.handle else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let response = try await request(body: ["action": "acceptTerms", "termsVersion": termsVersion])
+            guard session != nil, viewer?.handle == previousHandle else { throw ClientError.server("Your profile changed. Please try again.") }
+            guard response.needsTerms == false else { throw ClientError.invalidResponse }
+            viewer = response.viewer ?? viewer
+            updateTerms(version: response.termsVersion ?? termsVersion, needed: false,
+                        document: response.termsDocument ?? termsDocument, privacy: response.privacyDocument ?? privacyDocument)
+            termsAccepted = false
+            showAuth = false
+            await performPending()
+        } catch { self.error = error.localizedDescription }
+    }
+
     func performPending() async {
-        guard let action = pending, viewer != nil else { return }
+        guard let action = pending, viewer != nil, !needsTerms else { return }
         let succeeded: Bool
         switch action {
         case let .react(id, value, credit):
@@ -2147,6 +2215,11 @@ struct ProfileScreen: View {
                         }
                         Spacer(minLength: 0)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                    if let bio = person.bio, !bio.isEmpty {
+                        ProfileBio(text: bio)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.bottom, 12)
+                    }
                     if let shared = response?.shared, !shared.isEmpty, !own {
                         Text("You both picked " + shared.prefix(2).map(\.title).joined(separator: " and "))
                             .font(.caption).foregroundStyle(filmSecondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 10)
@@ -2259,6 +2332,39 @@ struct ProfileScreen: View {
         .accessibilityIdentifier("screen.profile")
     }
 
+}
+
+private struct ProfileBio: View {
+    let text: String
+    @State private var expanded = false
+    @State private var fullHeight: CGFloat = 0
+    @State private var collapsedHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(text)
+                .font(.subheadline)
+                .lineLimit(expanded ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(alignment: .topLeading) {
+                    Text(text).font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .hidden().accessibilityHidden(true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    if !expanded { collapsedHeight = height }
+                }
+                .accessibilityIdentifier("profile.bio")
+            if collapsedHeight > 0 && fullHeight > collapsedHeight + 1 {
+                Button(expanded ? "Less" : "More") { expanded.toggle() }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(filmSecondaryAccent)
+                    .accessibilityIdentifier("profile.bioMore")
+            }
+        }
+        .onChange(of: text) { _, _ in expanded = false }
+    }
 }
 
 enum PeopleKind: String, Identifiable {
@@ -2753,6 +2859,7 @@ struct GuestProfileScreen: View {
 struct WelcomeScreen: View {
     @EnvironmentObject private var store: FilmStore
     @State private var showingPrivacy = false
+    @State private var showingTerms = false
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
@@ -2772,7 +2879,11 @@ struct WelcomeScreen: View {
                 store.showWelcome = false
             }.accessibilityIdentifier("welcome.explore")
             Button("Privacy policy") { showingPrivacy = true }
-                .font(.footnote).foregroundStyle(filmSecondaryAccent).padding(.bottom, 16)
+                .font(.footnote).foregroundStyle(filmSecondaryAccent)
+            if store.termsVersion != nil {
+                Button("Terms of Use") { showingTerms = true }
+                    .font(.footnote).foregroundStyle(filmSecondaryAccent)
+            }
         }.frame(maxWidth: .infinity).interactiveDismissDisabled()
         .sheet(isPresented: $showingPrivacy) {
             NavigationStack {
@@ -2780,6 +2891,44 @@ struct WelcomeScreen: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showingPrivacy = false } } }
             }.filmSheetSurface()
         }
+        .sheet(isPresented: $showingTerms) {
+            NavigationStack {
+                InformationScreen(kind: .terms)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showingTerms = false } } }
+            }.filmSheetSurface()
+        }
+    }
+}
+
+private struct TermsAgreementControls: View {
+    @EnvironmentObject private var store: FilmStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { store.termsAccepted.toggle() } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: store.termsAccepted ? "checkmark.square.fill" : "square")
+                    Text("I agree to the FilmPulse Terms of Use and acknowledge the Privacy Policy")
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("I agree to the FilmPulse Terms of Use and acknowledge the Privacy Policy")
+            .accessibilityValue(store.termsAccepted ? "Checked" : "Unchecked")
+            .accessibilityIdentifier("auth.acceptTermsCheckbox")
+            .disabled(store.termsDocument == nil || store.privacyDocument == nil)
+            HStack {
+                NavigationLink("Terms of Use") { InformationScreen(kind: .terms) }
+                NavigationLink("Privacy Policy") { InformationScreen(kind: .privacy) }
+            }.foregroundStyle(filmSecondaryAccent)
+            Text("You must be at least 13 to create an account.")
+                .font(.footnote).foregroundStyle(filmSecondary)
+            if store.termsDocument == nil || store.privacyDocument == nil {
+                Text("The current terms and privacy policy are unavailable. Please try again.")
+                    .font(.footnote).foregroundStyle(filmSecondary)
+                Button("Try again") { Task { await store.refreshViewer() } }
+            }
+        }.font(.subheadline)
     }
 }
 
@@ -2787,8 +2936,10 @@ struct AuthenticationScreen: View {
     @EnvironmentObject private var store: FilmStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showingDeletion = false
     var body: some View {
         NavigationStack {
+            ScrollView {
             VStack(spacing: 18) {
                 if store.needsProfile {
                     Text("Create your profile").font(.title2.weight(.semibold)).padding(.top, 30)
@@ -2799,10 +2950,29 @@ struct AuthenticationScreen: View {
                     TextField("Username", text: $store.profileHandle)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .textFieldStyle(.roundedBorder).accessibilityIdentifier("auth.handle")
+                    if store.termsVersion != nil { TermsAgreementControls() }
                     Button("Create profile") { Task { await store.createProfile() } }
                         .buttonStyle(FilmPrimaryButtonStyle()).controlSize(.large)
-                        .disabled(store.busy || store.profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.profileHandle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(store.busy || (store.termsVersion != nil && (!store.termsAccepted || store.termsDocument == nil || store.privacyDocument == nil)) || store.profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.profileHandle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("auth.createProfile")
+                    if store.termsVersion != nil && store.session != nil {
+                        Button("Delete account", role: .destructive) { showingDeletion = true }
+                            .disabled(store.busy)
+                    }
+                } else if store.needsTerms {
+                    Text("Review FilmPulse terms").font(.title2.weight(.semibold)).padding(.top, 30)
+                    TermsAgreementControls()
+                    Button("Continue") { Task { await store.acceptTerms() } }
+                        .buttonStyle(FilmPrimaryButtonStyle()).controlSize(.large)
+                        .disabled(store.busy || !store.termsAccepted || store.termsDocument == nil || store.privacyDocument == nil)
+                        .accessibilityIdentifier("auth.continueTerms")
+                    Button("Sign out") {
+                        Task {
+                            if await store.signOut() { store.pending = nil; dismiss() }
+                        }
+                    }.disabled(store.busy)
+                    Button("Delete account", role: .destructive) { showingDeletion = true }
+                        .disabled(store.busy)
                 } else if store.showEmail {
                     Text(store.codeSent ? "Check your email" : "Continue with email")
                         .font(.title2.weight(.semibold)).padding(.top, 30)
@@ -2868,29 +3038,45 @@ struct AuthenticationScreen: View {
                 }
                 if store.busy { FilmHeartbeat(size: 30) }
                 Spacer()
-            }.padding(.horizontal, 25)
+            }.padding(.horizontal, 25).frame(maxWidth: .infinity)
+            }
+                .scrollDismissesKeyboard(.interactively)
                 .filmSurface()
                 .animation(reduceMotion ? nil : FilmMotion.curve, value: store.showEmail)
                 .animation(reduceMotion ? nil : FilmMotion.curve, value: store.codeSent)
                 .animation(reduceMotion ? nil : FilmMotion.curve, value: store.needsProfile)
+                .animation(reduceMotion ? nil : FilmMotion.curve, value: store.needsTerms)
                 .navigationTitle("Sign in").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") {
                             store.error = nil
-                            store.pending = nil
                             store.showEmail = false
                             store.codeSent = false
-                            if store.needsProfile {
-                                Task { await store.signOut() }
-                                store.needsProfile = false
+                            if store.needsProfile || store.needsTerms {
+                                Task {
+                                    if await store.signOut() {
+                                        store.pending = nil
+                                        store.needsProfile = false
+                                        dismiss()
+                                    }
+                                }
+                            } else {
+                                store.pending = nil
+                                dismiss()
                             }
-                            dismiss()
                         }.disabled(store.busy)
                     }
                 }
         }
-        .interactiveDismissDisabled(store.busy)
+        .interactiveDismissDisabled(store.busy || store.needsTerms || store.needsProfile)
+        .sheet(isPresented: $showingDeletion, onDismiss: {
+            if store.session == nil {
+                store.needsProfile = false
+                store.pending = nil
+                dismiss()
+            }
+        }) { DeleteAccountScreen().filmSheetSurface() }
         .presentationDetents([.large])
         .task { await store.checkGoogleAvailability() }
     }
@@ -2920,6 +3106,10 @@ struct SettingsScreen: View {
                     }
                 }
                 Section {
+                    if store.termsVersion != nil {
+                        NavigationLink("Terms of Use") { InformationScreen(kind: .terms) }
+                            .accessibilityIdentifier("settings.terms")
+                    }
                     NavigationLink("Privacy") { InformationScreen(kind: .privacy) }
                         .accessibilityIdentifier("settings.privacy")
                     NavigationLink("Contact support") { InformationScreen(kind: .support) }
@@ -2966,11 +3156,16 @@ private struct EditProfileScreen: View {
     @EnvironmentObject private var store: FilmStore
     @State private var name = ""
     @State private var handle = ""
+    @State private var bio = ""
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var uploadingPhoto = false
     @State private var saving = false
     @State private var error: String?
     @State private var saved = false
+
+    private var normalizedBio: String {
+        bio.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    }
 
     var body: some View {
         List {
@@ -3002,6 +3197,20 @@ private struct EditProfileScreen: View {
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("settings.username")
                     }
+                    if viewer.bio != nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Bio (optional)").font(.subheadline).foregroundStyle(filmSecondary)
+                            TextEditor(text: $bio)
+                                .frame(minHeight: 80)
+                                .scrollContentBackground(.hidden)
+                                .accessibilityLabel("Bio, optional")
+                                .accessibilityIdentifier("settings.bio")
+                            Text("\(normalizedBio.unicodeScalars.count)/150")
+                                .font(.caption).foregroundStyle(normalizedBio.unicodeScalars.count > 150 ? .red : filmSecondary)
+                                .accessibilityLabel("\(normalizedBio.unicodeScalars.count) of 150 characters")
+                                .accessibilityIdentifier("settings.bioCount")
+                        }
+                    }
                     if handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != viewer.handle {
                         Text("Changing your username changes your public Lineup link. Previous links may stop working.")
                             .font(.footnote).foregroundStyle(filmSecondary)
@@ -3015,7 +3224,7 @@ private struct EditProfileScreen: View {
                             if saving { FilmHeartbeat(size: 22) }
                         }
                     }
-                    .disabled(saving || uploadingPhoto || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(saving || uploadingPhoto || normalizedBio.unicodeScalars.count > 150 || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("settings.saveProfile")
                     if saved { Text("Profile updated.").font(.footnote).foregroundStyle(filmSecondary) }
                 }
@@ -3027,9 +3236,11 @@ private struct EditProfileScreen: View {
         .onAppear {
             name = store.viewer?.name ?? ""
             handle = store.viewer?.handle ?? ""
+            bio = store.viewer?.bio ?? ""
         }
         .onChange(of: name) { _, _ in saved = false }
         .onChange(of: handle) { _, _ in saved = false }
+        .onChange(of: bio) { _, _ in saved = false }
         .onChange(of: selectedPhoto) { _, item in
             guard let item, let originalHandle = store.viewer?.handle else { return }
             uploadingPhoto = true
@@ -3058,11 +3269,19 @@ private struct EditProfileScreen: View {
         saving = true
         defer { saving = false }
         do {
-            let result = try await store.request(body: [
+            var changes: [String: Any] = [
                 "action": "profile",
                 "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
                 "handle": handle.trimmingCharacters(in: .whitespacesAndNewlines)
-            ])
+            ]
+            let previousBio = (previousViewer.bio ?? "")
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if normalizedBio.trimmingCharacters(in: .whitespacesAndNewlines) != previousBio {
+                changes["bio"] = normalizedBio
+            }
+            let result = try await store.request(body: changes)
             guard let viewer = result.viewer ?? result.profile else { throw ClientError.invalidResponse }
             guard store.session != nil, store.viewer?.handle == previousViewer.handle else {
                 throw ClientError.server("Your profile changed. Please try again.")
@@ -3077,6 +3296,7 @@ private struct EditProfileScreen: View {
             }
             name = viewer.name
             handle = viewer.handle
+            bio = viewer.bio ?? ""
             store.revision += 1
             saved = true
         } catch { self.error = error.localizedDescription }
@@ -3084,11 +3304,11 @@ private struct EditProfileScreen: View {
 }
 
 private enum InformationKind: String {
-    case privacy, support
+    case privacy, support, terms
 }
 
-private struct InformationDocument: Decodable {
-    struct Section: Decodable {
+struct InformationDocument: Codable, Equatable {
+    struct Section: Codable, Equatable {
         let heading: String
         let paragraphs: [String]
     }
@@ -3100,10 +3320,12 @@ private struct InformationContent: Decodable {
     let supportEmail: String
     let privacy: InformationDocument
     let support: InformationDocument
+    let terms: InformationDocument?
 }
 
 private struct InformationScreen: View {
     let kind: InformationKind
+    @EnvironmentObject private var store: FilmStore
     @State private var showingMail = false
     @State private var copiedAddress = false
     private static let content: InformationContent? = {
@@ -3112,7 +3334,13 @@ private struct InformationScreen: View {
         return try? JSONDecoder().decode(InformationContent.self, from: data)
     }()
 
-    private var document: InformationDocument? { kind == .privacy ? Self.content?.privacy : Self.content?.support }
+    private var document: InformationDocument? {
+        switch kind {
+        case .privacy: return store.termsVersion == nil ? Self.content?.privacy : store.privacyDocument
+        case .support: return Self.content?.support
+        case .terms: return store.termsDocument
+        }
+    }
     private var supportEmail: String { Self.content?.supportEmail ?? "filmpulsesupport@icloud.com" }
 
     var body: some View {
@@ -3136,6 +3364,8 @@ private struct InformationScreen: View {
                     }
                     if kind == .support {
                         NavigationLink("Privacy") { InformationScreen(kind: .privacy) }
+                    } else if kind == .terms {
+                        NavigationLink("Privacy Policy") { InformationScreen(kind: .privacy) }
                     } else {
                         NavigationLink("Contact support") { InformationScreen(kind: .support) }
                     }
@@ -3147,10 +3377,10 @@ private struct InformationScreen: View {
             }
         }
         .filmSurface()
-        .navigationTitle(document?.title ?? (kind == .privacy ? "Privacy" : "Contact support"))
+        .navigationTitle(document?.title ?? (kind == .privacy ? "Privacy" : kind == .terms ? "Terms of Use" : "Contact support"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingMail) { SupportMailComposer(recipient: supportEmail) }
-        .accessibilityIdentifier(kind == .privacy ? "screen.privacy" : "screen.support")
+        .accessibilityIdentifier("screen.\(kind.rawValue)")
     }
 
     @ViewBuilder private var supportActions: some View {

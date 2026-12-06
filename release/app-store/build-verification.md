@@ -1,5 +1,11 @@
 # FilmPulse 1.0 build verification
 
+## Build 4 local archive
+
+Xcode Organizer contains a signed 1.0 (4) iPhone archive dated December 6, 2026. The archive passed strict signature verification. Its compiled asset catalog includes the approved layered FilmPulse icon and the two-thumbs-up artwork. It includes the Settings profile editor, optional bio, in-app information screens, film loading background fix and account agreement flow.
+
+Build 3 remains the last confirmed internal TestFlight distribution. Before testing all build 4 features on the physical iPhone, apply the bio and acceptance migrations to the hosted project, confirm the connected web/API release, approve and enable the agreement version, and distribute build 4 to FilmPulse Internal. Until then, the app omits the bio editor when its service lacks bio support and displays the agreement flow only when the service enables it.
+
 ## Build 3 profile photos
 
 Xcode archived and signed build 3 for `me.thomasdevito.filmpulse`. The archived app uses `https://getfilmpulse.vercel.app`, passes strict signature verification, and includes the privacy declaration for selected profile photos.

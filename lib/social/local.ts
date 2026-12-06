@@ -2,10 +2,11 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { films, recommendationMedia } from "./fixtures"
-import { validateComment, validateProfileText } from "./moderation"
+import { normalizeProfileBio, validateComment, validateProfileText } from "./moderation"
+import { requireCurrentTerms, TERMS_DOCUMENTS, TERMS_ERROR, TERMS_VERSION, termsEnabled } from "./terms"
 import { SocialError, type FeedItem, type Person, type ReactionValue, type SocialResponse, type RecommendationMedia } from "./types"
 
-type Account = { email: string; handle: string; name: string; lineup: number[]; following: string[]; blocked: string[]; reactions: Record<string, ReactionValue>; avatar?: { version: string; jpeg: string } }
+type Account = { email: string; handle: string; name: string; bio?: string; acceptedTermsVersion?: string; termsAcceptedAt?: string; lineup: number[]; following: string[]; blocked: string[]; reactions: Record<string, ReactionValue>; avatar?: { version: string; jpeg: string } }
 type StoredComment = { id: string; handle: string; filmId: number; text: string; createdAt: string; hidden?: boolean }
 type StoredEvent = { id: string; handle: string; filmId: number; kind: FeedItem["kind"]; value?: ReactionValue; text?: string; rank?: number; credit?: string; commentId?: string; createdAt: string }
 type StoredRecommendation = { id: string; sender: string; recipient: string; media: RecommendationMedia; createdAt: string }
@@ -49,7 +50,7 @@ export async function localTransaction<T>(operation: (state: State) => Promise<{
 function viewerFor(state: State, token?: string | null) { return state.accounts.find(account => account.handle === (token ? state.sessions[token] : null)) }
 export function localActive(state: State, viewer: Account | undefined, target: Account) { return !viewer || (!viewer.blocked.includes(target.handle) && !target.blocked.includes(viewer.handle)) }
 const active = localActive
-export function localPerson(state: State, account: Account): Person { return { handle: account.handle, name: account.name, followers: state.accounts.filter(other => other.following.includes(account.handle)).length, following: account.following.length, ...(account.avatar ? { avatarUrl: `/api/social/avatar/${account.handle}?v=${account.avatar.version}` } : {}) } }
+export function localPerson(state: State, account: Account): Person { return { handle: account.handle, name: account.name, bio: account.bio ?? "", followers: state.accounts.filter(other => other.following.includes(account.handle)).length, following: account.following.length, ...(account.avatar ? { avatarUrl: `/api/social/avatar/${account.handle}?v=${account.avatar.version}` } : {}) } }
 const person = localPerson
 function film(id: number) { const value = films.find(item => item.id === id); if (!value) throw new SocialError("Film not found.", 404); return value }
 function requiredAccount(account: Account | undefined) { if (!account) throw new SocialError("Please sign in to continue.", 401); return account }
@@ -69,6 +70,7 @@ export async function localGet(params: URLSearchParams, token?: string | null): 
     const view = params.get("view") || "session"
     if (view === "recommendationRecipients" || view === "recommendationInbox" || view === "recommendationSearch") {
       const account = requiredAccount(viewer)
+      if (termsEnabled() && account.acceptedTermsVersion !== TERMS_VERSION) throw new SocialError(TERMS_ERROR, 403)
       if (view === "recommendationRecipients") return { result: { people: state.accounts.filter(other => other.following.includes(account.handle) && active(state, account, other)).map(other => person(state, other)) } }
       if (view === "recommendationInbox") return { result: { recommendations: (state.recommendations || []).filter(item => item.recipient === account.handle).map(item => ({ item, sender: state.accounts.find(other => other.handle === item.sender) })).filter((row): row is { item: StoredRecommendation; sender: Account } => !!row.sender && active(state, account, row.sender)).slice(0, 100).map(({ item, sender }) => ({ id: item.id, sender: person(state, sender), media: item.media, createdAt: item.createdAt })) } }
       const kind = params.get("kind")
@@ -76,7 +78,7 @@ export async function localGet(params: URLSearchParams, token?: string | null): 
       const q = (params.get("q") || "").trim().toLowerCase().slice(0, 100)
       return { result: { media: q.length < 2 ? [] : recommendationMedia.filter(item => item.mediaType === kind && item.title.toLowerCase().includes(q)).slice(0, 20) } }
     }
-    if (view === "session") return { result: { ...base, localDemo: true } }
+    if (view === "session") return { result: { ...base, localDemo: true, ...(termsEnabled() ? { termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: !!viewer && viewer.acceptedTermsVersion !== TERMS_VERSION } : {}) } }
     if (view === "search") {
       const q = (params.get("q") || "").trim().toLowerCase().slice(0, 100)
       return { result: params.get("kind") === "users" ? { ...base, people: q ? state.accounts.filter(account => active(state, viewer, account) && `${account.name} ${account.handle}`.toLowerCase().includes(q)).slice(0, 20).map(account => ({ ...(viewer ? person(state, account) : { handle: account.handle, name: account.name, avatarUrl: person(state, account).avatarUrl }), topFilmTitle: account.lineup[0] ? film(account.lineup[0]).title : null })) : [] } : { ...base, films: q ? films.filter(item => item.title.toLowerCase().includes(q)).slice(0, 20) : [] } }
@@ -128,7 +130,10 @@ export async function localGet(params: URLSearchParams, token?: string | null): 
       if (cursor && !anchor) throw new SocialError("The feed changed. Refresh to see the latest activity.")
       const remaining = anchor ? visible.filter(({ item }) => item.createdAt < anchor.createdAt || (item.createdAt === anchor.createdAt && item.id < anchor.id)) : visible
       const page = remaining.slice(0, 50)
-      const feed: FeedItem[] = page.map(({ item, author }) => ({ id: item.id, kind: item.kind, person: person(state, author), film: film(item.filmId), value: item.value, text: item.text, rank: item.rank, createdAt: item.createdAt, ...(item.credit && state.accounts.find(a => a.handle === item.credit) ? { credit: person(state, state.accounts.find(a => a.handle === item.credit)!) } : {}) }))
+      const feed: FeedItem[] = page.map(({ item, author }) => {
+        const credit = item.credit ? state.accounts.find(account => account.handle === item.credit && active(state, viewer, account)) : undefined
+        return { id: item.id, kind: item.kind, person: person(state, author), film: film(item.filmId), value: item.value, text: item.text, rank: item.rank, createdAt: item.createdAt, ...(credit ? { credit: person(state, credit) } : {}) }
+      })
       return { result: { ...base, feed, nextCursor: remaining.length > 50 ? page[page.length - 1].item.id : null } }
     }
     throw new SocialError("Unknown view.")
@@ -150,7 +155,7 @@ export async function localPost(body: Record<string, unknown>, token?: string | 
       const refreshToken = randomBytes(32).toString("base64url")
       state.sessions[accessToken] = account.handle
       state.sessions[refreshToken] = account.handle
-      return { result: { viewer: person(state, account), session: { accessToken, refreshToken } }, changed: true }
+      return { result: { viewer: person(state, account), session: { accessToken, refreshToken }, ...(termsEnabled() ? { termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: account.acceptedTermsVersion !== TERMS_VERSION } : {}) }, changed: true }
     }
     if (action === "refresh") {
       const handle = state.sessions[String(body.refreshToken || "")]
@@ -158,11 +163,22 @@ export async function localPost(body: Record<string, unknown>, token?: string | 
       const accessToken = randomBytes(32).toString("base64url")
       const refreshToken = String(body.refreshToken)
       state.sessions[accessToken] = handle
-      return { result: { viewer: person(state, state.accounts.find(account => account.handle === handle)!), session: { accessToken, refreshToken } }, changed: true }
+      const account = state.accounts.find(account => account.handle === handle)!
+      return { result: { viewer: person(state, account), session: { accessToken, refreshToken }, ...(termsEnabled() ? { termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: account.acceptedTermsVersion !== TERMS_VERSION } : {}) }, changed: true }
     }
     if (action === "apple") throw new SocialError("Apple sign-in is unavailable in the local demo.", 503)
     if (action === "signOut") { if (token) delete state.sessions[token]; if (typeof body.refreshToken === "string") delete state.sessions[body.refreshToken]; return { result: { viewer: null }, changed: true } }
     const account = requiredAccount(viewer)
+    if (termsEnabled() && action === "acceptTerms") {
+      requireCurrentTerms(body.termsVersion)
+      const changed = account.acceptedTermsVersion !== TERMS_VERSION
+      if (changed) {
+        account.acceptedTermsVersion = TERMS_VERSION
+        account.termsAcceptedAt = new Date().toISOString()
+      }
+      return { result: { viewer: person(state, account), termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: false }, changed }
+    }
+    if (termsEnabled() && account.acceptedTermsVersion !== TERMS_VERSION && action !== "deleteAccount") throw new SocialError(TERMS_ERROR, 403)
     if (action === "sendRecommendation") {
       const target = state.accounts.find(other => other.handle === String(body.handle || "").toLowerCase())
       if (!target || target === account || !active(state, account, target) || !target.following.includes(account.handle)) throw new SocialError("Recipient is unavailable.", 404)
@@ -178,6 +194,7 @@ export async function localPost(body: Record<string, unknown>, token?: string | 
       const handle = String(body.handle || "").trim().toLowerCase(); const name = String(body.name || "").trim()
       if (!/^[a-z0-9_]{3,24}$/.test(handle) || !name || name.length > 80) throw new SocialError("Enter a name and a username of 3–24 letters, numbers, or underscores.")
       validateProfileText(name); validateProfileText(handle)
+      const bio = Object.hasOwn(body, "bio") ? normalizeProfileBio(body.bio) : account.bio
       if (state.accounts.some(other => other !== account && other.handle === handle)) throw new SocialError("That username is already taken.", 409)
       const previous = account.handle
       for (const other of state.accounts) { other.following = other.following.map(item => item === previous ? handle : item); other.blocked = other.blocked.map(item => item === previous ? handle : item) }
@@ -188,6 +205,7 @@ export async function localPost(body: Record<string, unknown>, token?: string | 
       for (const item of state.recommendations || []) { if (item.sender === previous) item.sender = handle; if (item.recipient === previous) item.recipient = handle }
       for (const key of Object.keys(state.sessions)) if (state.sessions[key] === previous) state.sessions[key] = handle
       account.handle = handle; account.name = name
+      if (bio !== undefined) account.bio = bio
     } else if (action === "reaction") {
       const id = Number(body.filmId); film(id)
       if (body.value !== null && ![2, 1, -1, -2].includes(Number(body.value))) throw new SocialError("Choose a valid reaction.")

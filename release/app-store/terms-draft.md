@@ -10,7 +10,9 @@ Keep access to your sign-in method secure. Choose a name and username that do no
 
 ## Your content and community rules
 
-You keep the rights you have in the content you share. You give FilmPulse permission to store it and show it to the audience for the feature you use. FilmPulse will ask for your separate permission before using your photo, comment or Lineup in its marketing. Your display name, username, Lineup and optional profile picture are public. Your reactions and comments can appear on film pages and in activity. A private recommendation goes to the recipient you choose.
+You keep the rights you have in the content you share. You give FilmPulse permission to store it and show it to the audience for the feature you use. When you remove content, our permission to display it in FilmPulse ends. When you delete your account, that permission ends for all your content. FilmPulse will ask for your separate permission before using your content in its marketing.
+
+Your display name, username and Lineup are public. If you add a bio or profile picture, it appears on your public profile. Your reactions and comments can appear on film pages and in activity. A private recommendation goes to the recipient you choose.
 
 You are responsible for the content you share. Only upload or post material you have the right to share. FilmPulse does not permit threats, hateful abuse, harassment, impersonation, or sharing someone else's private information without permission. Do not post sexual content intended to arouse or exploit anyone, or content that infringes someone else's rights. Do not use FilmPulse to spam, deceive, or harm other people.
 
@@ -40,11 +42,17 @@ For help with FilmPulse, contact filmpulsesupport@icloud.com.
 
 ## Owner review before use
 
-- Confirm the operator identity, intended regions and any stronger local age or parental-consent requirements. The minimum account age of 13 alone does not resolve those requirements.
-- Decide what rights FilmPulse needs to display user-submitted content and how those rights end when content or an account is deleted. Have the wording reviewed before use.
+- Thomas DeVito operates FilmPulse as an independent developer. Choose the launch regions and how people confirm the 13+ age requirement during signup.
+- Confirm whether guests can browse public films and Lineups with visible Terms and Privacy links, with the acceptance checkbox reserved for account use.
+- Confirm whether a restricted profile is hidden while the user can appeal or delete their account, and whether its content is restored if the appeal succeeds.
+- Choose what notice and opportunity to copy a Lineup FilmPulse would offer if the service closes.
+- Choose how long to keep resolved support and appeal email. Verify actual backup and provider log retention separately before stating a period.
+- Decide whether to use Apple's standard app license alongside these service terms. Apple applies its standard EULA when no custom EULA is supplied. [Apple's license agreement guidance](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement)
+
+## Release checks
+
+- Verify that removing content or deleting an account ends its display throughout FilmPulse, including public Lineups, activity and profiles. Document backup retention separately in the privacy policy.
 - Tom has confirmed daily checks of in-app reports and that he will handle emailed appeals. Verify report and block flows in the release build and document the appeal process.
-- Review what happens to a user's profile and saved content if access is restricted, if FilmPulse changes, or if the service closes.
-- Finalize the privacy policy against actual provider, retention and deletion practices. A privacy notice and agreement to terms serve different purposes. Determine what privacy consent is needed and how it can be withdrawn. Decide how to present notices to guests.
-- Implement and test account-level acceptance for new and existing users, recording the accepted terms version and time. Verify that a meaningful change prompts once across iPhone and web and a minor wording edit preserves the existing acceptance.
-- Decide whether these service terms will supplement Apple's standard app license or whether a custom app license is appropriate. Apple applies its standard EULA when no custom EULA is supplied. [Apple's license agreement guidance](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement)
+- Finalize the privacy policy against actual provider, retention and deletion practices. Check local age and privacy requirements for the launch regions, including whether separate consent is required and how it can be withdrawn.
+- Test account-level acceptance for new and existing users on the release candidate. Verify that a meaningful change prompts once across iPhone and web and a minor wording edit preserves the existing acceptance.
 - Obtain appropriate legal review for the intended regions before publishing. Apple requires user-generated-content safeguards and an accessible privacy policy. [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#user-generated-content)

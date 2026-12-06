@@ -307,8 +307,17 @@ final class FilmPulseUITests: XCTestCase {
         username.tap()
         username.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "julian".count))
         username.typeText("julian_test")
+        let bio = app.textViews["settings.bio"]
+        XCTAssertTrue(bio.waitForExistence(timeout: 10))
+        if !bio.isHittable { app.swipeUp() }
+        bio.tap()
+        let bioText = "Movies\nMake me happy\nLine three\nLine four"
+        bio.typeText(bioText)
+        XCTAssertEqual(app.staticTexts["settings.bioCount"].label, "\(bioText.unicodeScalars.count) of 150 characters")
         XCTAssertTrue(app.staticTexts["Changing your username changes your public Lineup link. Previous links may stop working."].exists)
-        app.buttons["settings.saveProfile"].tap()
+        let save = app.buttons["settings.saveProfile"]
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
         XCTAssertTrue(app.staticTexts["Profile updated."].waitForExistence(timeout: 10))
         app.navigationBars.buttons["Settings"].tap()
         app.buttons["settings.privacy"].tap()
@@ -321,6 +330,125 @@ final class FilmPulseUITests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Julian Test"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["@julian_test"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["profile.bio"].waitForExistence(timeout: 10))
+        let more = app.buttons["profile.bioMore"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        XCTAssertEqual(more.label, "Less")
+    }
+
+    func testExistingAccountCanReviewTermsAndSignOut() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_TERMS"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated terms-preview fixture.")
+        }
+
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        XCTAssertTrue(app.buttons["guest.signin"].waitForExistence(timeout: 10))
+        app.buttons["guest.signin"].tap()
+        signIn("julian@example.test", in: app)
+
+        let checkbox = app.buttons["auth.acceptTermsCheckbox"]
+        let continueButton = app.buttons["auth.continueTerms"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 10))
+        XCTAssertFalse(continueButton.isEnabled)
+        XCTAssertTrue(app.buttons["Delete account"].exists)
+        let signOut = app.buttons["Sign out"]
+        signOut.tap()
+        let signedOut = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: signOut)
+        XCTAssertEqual(XCTWaiter.wait(for: [signedOut], timeout: 15), .completed)
+        app.buttons["tab.profile"].tap()
+        XCTAssertTrue(app.buttons["guest.signin"].waitForExistence(timeout: 10))
+        app.buttons["guest.signin"].tap()
+        signIn("julian@example.test", in: app)
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 10))
+        app.buttons["Terms of Use"].tap()
+        XCTAssertTrue(app.staticTexts["FilmPulse Terms of Use"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons["Sign in"].tap()
+        checkbox.tap()
+        XCTAssertTrue(continueButton.isEnabled)
+        continueButton.tap()
+        XCTAssertTrue(app.staticTexts["Julian Reyes"].waitForExistence(timeout: 10))
+        app.terminate()
+
+        let reopened = launch()
+        reopened.buttons["tab.profile"].tap()
+        XCTAssertTrue(reopened.buttons["guest.signin"].waitForExistence(timeout: 10))
+        reopened.buttons["guest.signin"].tap()
+        signIn("julian@example.test", in: reopened)
+        XCTAssertFalse(reopened.buttons["auth.acceptTermsCheckbox"].exists)
+        XCTAssertTrue(reopened.staticTexts["Julian Reyes"].waitForExistence(timeout: 10))
+    }
+
+    func testNewProfileRequiresTermsAgreement() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_NEW_TERMS"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated new-account terms fixture.")
+        }
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        XCTAssertTrue(app.buttons["guest.signin"].waitForExistence(timeout: 10))
+        app.buttons["guest.signin"].tap()
+        signIn("new@example.test", in: app)
+        let name = app.textFields["auth.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("New Film Fan")
+        let username = app.textFields["auth.handle"]
+        username.tap()
+        username.typeText("new_film_fan")
+        let create = app.buttons["auth.createProfile"]
+        XCTAssertFalse(create.isEnabled)
+        XCTAssertTrue(app.staticTexts["You must be at least 13 to create an account."].exists)
+        XCTAssertTrue(app.buttons["Delete account"].exists)
+        let checkbox = app.buttons["auth.acceptTermsCheckbox"]
+        if !checkbox.isHittable { app.swipeUp() }
+        checkbox.tap()
+        XCTAssertTrue(create.isEnabled)
+        if !create.isHittable { app.swipeUp() }
+        create.tap()
+        XCTAssertTrue(app.staticTexts["New Film Fan"].waitForExistence(timeout: 10))
+    }
+
+    func testWebTermsAcceptanceIsRecognizedOnIPhone() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_WEB_ACCEPTED"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated fixture with web-accepted terms.")
+        }
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        XCTAssertTrue(app.buttons["guest.signin"].waitForExistence(timeout: 10))
+        app.buttons["guest.signin"].tap()
+        signIn("maya@example.test", in: app)
+        XCTAssertFalse(app.buttons["auth.acceptTermsCheckbox"].exists)
+        XCTAssertTrue(app.staticTexts["Maya Chen"].waitForExistence(timeout: 10))
+    }
+
+    func testMissingPrivacyDocumentCannotBeAccepted() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_MISSING_PRIVACY"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated missing-document fixture.")
+        }
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        XCTAssertTrue(app.buttons["guest.signin"].waitForExistence(timeout: 10))
+        app.buttons["guest.signin"].tap()
+        signIn("new@example.test", in: app)
+        let checkbox = app.buttons["auth.acceptTermsCheckbox"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 10))
+        XCTAssertFalse(checkbox.isEnabled)
+        XCTAssertFalse(app.buttons["auth.createProfile"].isEnabled)
+        XCTAssertTrue(app.staticTexts["The current terms and privacy policy are unavailable. Please try again."].exists)
+        XCTAssertTrue(app.buttons["Delete account"].exists)
     }
 
     func testZLocalPrivacyAndAccountDeletion() throws {
@@ -398,6 +526,9 @@ final class FilmPulseUITests: XCTestCase {
         let email = app.textFields["auth.email"]
         XCTAssertTrue(email.waitForExistence(timeout: 8))
         email.tap()
+        if let existing = email.value as? String, existing != "Email", !existing.isEmpty {
+            email.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+        }
         email.typeText(address)
         app.buttons["auth.sendCode"].tap()
         let code = app.textFields["auth.code"]

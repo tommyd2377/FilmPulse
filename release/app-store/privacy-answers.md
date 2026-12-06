@@ -7,7 +7,7 @@ Working answers for the account holder, based on the native client, social servi
 | Name, Email Address | Display name, authentication and delivery of one-time codes | Yes | App functionality |
 | User ID | Account identifier and handle associating activity with a profile | Yes | App functionality, product personalization |
 | Contacts | The social graph people create by following FilmPulse profiles. The app does not import the iPhone address book. | Yes | App functionality, product personalization |
-| Other User Content | Public Lineups, comments and film selections | Yes | App functionality, product personalization |
+| Other User Content | Optional public profile bios, public Lineups, comments and film selections. Bios are used for profile display. | Yes | App functionality, product personalization |
 | Photos or Videos | An optional photo selected by the user and displayed on their public profile | Yes | App functionality |
 | Emails or Text Messages | Private recommendations that include the title, sender and recipient | Yes | App functionality |
 | Product Interaction | Saved reactions and Lineup changes used for activity, shared picks, and Friends’ Picks | Yes | App functionality, product personalization |

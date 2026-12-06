@@ -17,6 +17,14 @@ export function validateProfileText(value: unknown): void {
   if (typeof value === "string") checkLanguage(value)
 }
 
+export function normalizeProfileBio(value: unknown): string {
+  if (typeof value !== "string") throw new SocialError("Enter a bio up to 150 characters.")
+  const bio = value.replace(/\r\n?/g, "\n").trim()
+  if (Array.from(bio).length > 150 || bio.includes("\0")) throw new SocialError("Enter a bio up to 150 characters.")
+  validateProfileText(bio)
+  return bio
+}
+
 export function validateComment(value: unknown): string {
   if (typeof value !== "string") throw new SocialError("Enter a comment up to 2,000 characters.")
   const text = value.trim()

@@ -50,6 +50,12 @@ The owner then requested a code for the dedicated reviewer address using the hos
 
 ## Settings, privacy and support — December 6, 2026
 
+Build 4 adds an optional 150-character bio under **Profile → Settings → Edit profile**. Isolated mobile-browser checks covered saving, guest visibility, line breaks, expanding long bios, the character limit, and clearing the bio after a reload. An iPhone 17 Pro simulator verified the native editor and public profile layout. The field appears when the hosted service supports saving bios. Build 3 is the last confirmed build in the internal TestFlight group.
+
+The terms preview runs against a disposable local social fixture with `FILMPULSE_TERMS_PREVIEW=1` and `FILMPULSE_SOCIAL_MODE=local`. Existing accounts accept once across sessions. New profiles send the version shown at creation. The service supplies both documents and checks the submitted version before recording acceptance. Tests with an isolated PostgreSQL database verified rollback if profile creation fails and removal of the acceptance record on account deletion. The two new migrations and activation of approved terms are separate hosted rollout steps.
+
+Two synthetic accounts verified the shared acceptance record in both directions. Julian accepted on the iPhone simulator and then signed in on web without a second prompt. Maya accepted on web and then signed in on the simulator without a second prompt. Separate new-profile web and simulator tests used a simulated account service and verified the checkbox gates profile creation and submits the version shown.
+
 The public privacy and support pages each returned HTTP 200 and included every paragraph in the shared app content. An isolated browser check covered in-app navigation, profile edits, a duplicate username and photo persistence after reload. The native simulator build included both documents. The Settings UI test stalled in CoreSimulator, and the moved photo picker and in-app information screens still need verification on a physical iPhone with a build newer than 3. Provider log and backup retention still need confirmation against the privacy notice. [Privacy answers](privacy-answers.md)
 
 ## Still required before distribution

@@ -1,0 +1,38 @@
+{
+  "fill": {
+    "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.14902,0.15686,0.16078,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Filmstrip",
+      "layers": [
+        {
+          "name": "Filmstrip",
+          "image-name": "Filmstrip.svg"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.08
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}

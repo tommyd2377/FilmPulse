@@ -20,7 +20,7 @@
         "paragraphs": [
           "FilmPulse uses Supabase for authentication and storage. Signing in uses an email address or an identity from the Apple or Google account you choose. FilmPulse uses your account identifier to save your profile and keep you signed in. On iPhone, session credentials are stored in the Keychain. The website uses session cookies.",
           "When you search while signed in, FilmPulse receives the search term with your account session. It uses that session to respect blocks when you search for people. Movie and TV searches sent to TMDB include the search term and omit your FilmPulse account ID.",
-          "Your display name, username and Lineup are public. Your reactions and comments can appear on film pages and in social activity. FilmPulse uses follows and film choices to build your Home feed and Friends’ Picks. People can see whom you follow and who follows you when they sign in.",
+          "Your display name, username and Lineup are public. If you add a bio, it appears on your public profile. You can change or remove it in Edit profile. Your reactions and comments can appear on film pages and in social activity. FilmPulse uses follows and film choices to build your Home feed and Friends’ Picks. People can see whom you follow and who follows you when they sign in.",
           "If you add a profile picture, anyone who can see your profile can see the picture. FilmPulse receives the photo you select, crops it to a square and discards embedded details such as location. Replacing your picture replaces the stored image. Deleting your account removes the picture from the active database."
         ]
       },
@@ -77,6 +77,53 @@
         "heading": "Credits",
         "paragraphs": [
           "This product uses the TMDB API but is not endorsed or certified by TMDB. Watch availability is supplied by JustWatch and varies by region."
+        ]
+      }
+    ]
+  },
+  "terms": {
+    "title": "FilmPulse Terms of Use",
+    "sections": [
+      {
+        "heading": "Using FilmPulse",
+        "paragraphs": [
+          "FilmPulse helps you discover films, share a Lineup of favorites, react to titles and connect with other people. You can browse films and open a shared Lineup as a guest. An account is needed for social features such as following, posting comments and sending private recommendations. You must be at least 13 years old to create an account.",
+          "Keep access to your sign-in method secure. Choose a name and username that do not impersonate someone else."
+        ]
+      },
+      {
+        "heading": "Your content and community rules",
+        "paragraphs": [
+          "You keep the rights you have in the content you share. You give FilmPulse permission to store it and show it to the audience for the feature you use. When you remove content, our permission to display it in FilmPulse ends. When you delete your account, that permission ends for all your content. FilmPulse will ask for your separate permission before using your content in its marketing.",
+          "Your display name, username and Lineup are public. If you add a bio or profile picture, it appears on your public profile. Your reactions and comments can appear on film pages and in activity. A private recommendation goes to the recipient you choose.",
+          "You are responsible for the content you share. Only upload or post material you have the right to share. FilmPulse does not permit threats, hateful abuse, harassment, impersonation, or sharing someone else's private information without permission. Do not post sexual content intended to arouse or exploit anyone, or content that infringes someone else's rights. Do not use FilmPulse to spam, deceive, or harm other people.",
+          "You are welcome to disagree about a film. Keep criticism focused on the film and treat other people with respect."
+        ]
+      },
+      {
+        "heading": "Reports, blocking and appeals",
+        "paragraphs": [
+          "You can report a comment from its menu on the Comment Board. You can report or block a person from their profile menu. FilmPulse can review reports and restrict the visibility of content or profiles that violate these rules. If you need help with a report, contact FilmPulse Support at filmpulsesupport@icloud.com and include the username and film title where relevant.",
+          "If FilmPulse removes your comment or restricts your account, you can appeal by emailing filmpulsesupport@icloud.com. Include your FilmPulse username, the decision you want reviewed and why you think it should be reconsidered. You can email us even if you can’t sign in."
+        ]
+      },
+      {
+        "heading": "Account and privacy",
+        "paragraphs": [
+          "Whether your account is new or existing, you only need to accept these terms once across iPhone and web. If we change what you agree to, such as how we may use your content, we’ll ask you to accept the updated terms. Your existing acceptance still counts when we correct typos or make minor edits that keep the meaning the same.",
+          "You can delete your account from Profile settings after verifying your sign-in. FilmPulse's Privacy Policy describes what data is collected, how it is used and how account deletion works. The Privacy Policy is a separate notice about data practices."
+        ]
+      },
+      {
+        "heading": "Other services",
+        "paragraphs": [
+          "FilmPulse uses film data and artwork from The Movie Database. Watch availability is supplied by JustWatch and varies by region. Links to trailers and viewing providers may open other services that have their own terms and privacy practices."
+        ]
+      },
+      {
+        "heading": "Support",
+        "paragraphs": [
+          "For help with FilmPulse, contact filmpulsesupport@icloud.com."
         ]
       }
     ]
