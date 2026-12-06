@@ -1911,6 +1911,7 @@ struct FilmScreen: View {
                 } else { FilmHeartbeat().padding(40) }
             }
         }
+        .frame(maxWidth: .infinity)
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showReactions, onDismiss: { store.presentPendingSignIn() }) {
