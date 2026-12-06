@@ -41,7 +41,8 @@ async function rpc<T = SocialResponse>(action: string, uid: string | null, args:
   const { data, error } = await database.rpc("filmpulse_social", { p_action: action, p_uid: uid, p_args: args })
   if (error) {
     const status = /^P04\d\d$/.test(error.code) ? Number(error.code.slice(2)) : error.code === "23505" ? 409 : 503
-    throw new SocialError(status === 503 ? "The social service is unavailable." : error.message, status)
+    const message = action === "profile" && error.code === "23505" ? "That username is already taken." : error.message
+    throw new SocialError(status === 503 ? "The social service is unavailable." : message, status)
   }
   return data as T
 }

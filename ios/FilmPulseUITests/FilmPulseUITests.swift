@@ -250,7 +250,9 @@ final class FilmPulseUITests: XCTestCase {
         signInButton.tap()
         signIn("julian@example.test", in: app)
 
-        let photo = app.buttons["profile.changePhoto"]
+        app.buttons["Settings"].tap()
+        app.buttons["settings.editProfile"].tap()
+        let photo = app.buttons["settings.changePhoto"]
         XCTAssertTrue(photo.waitForExistence(timeout: 15))
         XCTAssertEqual(photo.value as? String, "No profile picture")
         photo.tap()
@@ -271,11 +273,54 @@ final class FilmPulseUITests: XCTestCase {
         XCTAssertTrue(reopenSignIn.waitForExistence(timeout: 10))
         reopenSignIn.tap()
         signIn("julian@example.test", in: reopened)
-        let restoredPhoto = reopened.buttons["profile.changePhoto"]
+        reopened.buttons["Settings"].tap()
+        reopened.buttons["settings.editProfile"].tap()
+        let restoredPhoto = reopened.buttons["settings.changePhoto"]
         XCTAssertTrue(restoredPhoto.waitForExistence(timeout: 15))
         XCTAssertEqual(restoredPhoto.value as? String, "Profile picture set")
         sleep(2)
         attach("Profile photo after reopening", of: reopened)
+    }
+
+    func testSettingsEditProfileAndInAppInformation() throws {
+        guard ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_MUTATIONS"] == "1",
+              ProcessInfo.processInfo.environment["FILMPULSE_UI_TEST_ENDPOINT"] != nil,
+              let url = URL(string: endpoint), url.scheme == "http",
+              ["127.0.0.1", "localhost"].contains(url.host ?? ""), url.port != 3100 else {
+            throw XCTSkip("Requires an isolated, disposable fixture service.")
+        }
+
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        XCTAssertTrue(app.buttons["guest.signin"].waitForExistence(timeout: 10))
+        app.buttons["guest.signin"].tap()
+        signIn("julian@example.test", in: app)
+        app.buttons["Settings"].tap()
+        app.buttons["settings.editProfile"].tap()
+        XCTAssertTrue(app.buttons["settings.changePhoto"].waitForExistence(timeout: 10))
+        let name = app.textFields["settings.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Julian Reyes".count))
+        name.typeText("Julian Test")
+        let username = app.textFields["settings.username"]
+        username.tap()
+        username.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "julian".count))
+        username.typeText("julian_test")
+        XCTAssertTrue(app.staticTexts["Changing your username changes your public Lineup link. Previous links may stop working."].exists)
+        app.buttons["settings.saveProfile"].tap()
+        XCTAssertTrue(app.staticTexts["Profile updated."].waitForExistence(timeout: 10))
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settings.privacy"].tap()
+        XCTAssertTrue(app.staticTexts["Exploring as a guest"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settings.support"].tap()
+        XCTAssertTrue(app.staticTexts["Report or block"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Copy support email"].exists || app.buttons["Email FilmPulse Support"].exists)
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Julian Test"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["@julian_test"].waitForExistence(timeout: 10))
     }
 
     func testZLocalPrivacyAndAccountDeletion() throws {
@@ -300,9 +345,8 @@ final class FilmPulseUITests: XCTestCase {
         let privacy = element("Privacy", in: app)
         XCTAssertTrue(privacy.waitForExistence(timeout: 10))
         privacy.tap()
-        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        XCTAssertTrue(browser.staticTexts["FilmPulse Privacy"].waitForExistence(timeout: 20))
-        app.activate()
+        XCTAssertTrue(app.staticTexts["Exploring as a guest"].waitForExistence(timeout: 20))
+        app.navigationBars.buttons["Settings"].tap()
         let delete = app.buttons["Delete account"]
         XCTAssertTrue(delete.waitForExistence(timeout: 10))
         delete.tap()

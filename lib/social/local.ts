@@ -183,6 +183,7 @@ export async function localPost(body: Record<string, unknown>, token?: string | 
       for (const other of state.accounts) { other.following = other.following.map(item => item === previous ? handle : item); other.blocked = other.blocked.map(item => item === previous ? handle : item) }
       for (const comment of state.comments) if (comment.handle === previous) comment.handle = handle
       for (const item of state.events) { if (item.handle === previous) item.handle = handle; if (item.credit === previous) item.credit = handle }
+      for (const report of state.reports) if (report.handle === previous) report.handle = handle
       for (const report of state.profileReports || []) { if (report.reporter === previous) report.reporter = handle; if (report.target === previous) report.target = handle }
       for (const item of state.recommendations || []) { if (item.sender === previous) item.sender = handle; if (item.recipient === previous) item.recipient = handle }
       for (const key of Object.keys(state.sessions)) if (state.sessions[key] === previous) state.sessions[key] = handle

@@ -5,6 +5,7 @@ import Security
 import UIKit
 import PhotosUI
 import ImageIO
+import MessageUI
 
 private let filmGreen = Color(uiColor: UIColor { traits in
     traits.userInterfaceStyle == .dark
@@ -554,7 +555,7 @@ final class FilmStore: ObservableObject {
     }
 
     func uploadAvatar(_ image: Data, retry: Bool = true) async throws {
-        guard let baseURL, let session else { throw ClientError.server("Please sign in again.") }
+        guard let baseURL, let session, let originalHandle = viewer?.handle else { throw ClientError.server("Please sign in again.") }
         var request = URLRequest(url: baseURL.appendingPathComponent("api/social/avatar"))
         request.httpMethod = "POST"
         request.timeoutInterval = 30
@@ -563,10 +564,12 @@ final class FilmStore: ObservableObject {
         request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         request.httpBody = image
         let (data, response) = try await URLSession.shared.data(for: request)
+        guard self.session != nil, viewer?.handle == originalHandle else { throw ClientError.server("Your profile changed. Please try again.") }
         guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
         if http.statusCode == 401 && retry {
             let fresh = try await self.request(body: ["action": "refresh", "refreshToken": session.refreshToken], retry: false)
             guard let newSession = fresh.session else { throw ClientError.server("Please sign in again.") }
+            guard self.session != nil, viewer?.handle == originalHandle else { throw ClientError.server("Your profile changed. Please try again.") }
             persistSession(newSession)
             try await uploadAvatar(image, retry: false)
             return
@@ -2106,9 +2109,6 @@ struct ProfileScreen: View {
     @State private var editingLineup = false
     @State private var peopleKind: PeopleKind?
     @State private var selectedPersonAfterDismissal: String?
-    @State private var selectedPhoto: PhotosPickerItem?
-    @State private var uploadingPhoto = false
-    @State private var photoError: String?
 
     var own: Bool { store.viewer?.handle == handle }
     func load() async {
@@ -2129,30 +2129,7 @@ struct ProfileScreen: View {
                 if let failure { ContentError(message: failure) { Task { await load() } } }
                 else if let person = response?.profile {
                     HStack(spacing: 16) {
-                        if own {
-                            PhotosPicker(selection: $selectedPhoto, matching: .images) { [uploadingPhoto] in
-                                ZStack(alignment: .bottomTrailing) {
-                                    Avatar(person: person, size: 76)
-                                    if uploadingPhoto {
-                                        FilmHeartbeat(size: 26)
-                                            .background(filmPanel, in: Circle())
-                                    } else {
-                                        Image(systemName: "camera.fill")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(filmAccentText)
-                                            .frame(width: 26, height: 26)
-                                            .background(filmGreen, in: Circle())
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(uploadingPhoto)
-                            .accessibilityLabel("Change profile picture")
-                            .accessibilityValue(uploadingPhoto ? "Uploading" : (person.avatarUrl == nil ? "No profile picture" : "Profile picture set"))
-                            .accessibilityIdentifier("profile.changePhoto")
-                        } else {
-                            Avatar(person: person, size: 76)
-                        }
+                        Avatar(person: person, size: 76)
                         VStack(alignment: .leading, spacing: 7) {
                             Text(person.name).font(.title3.weight(.semibold))
                             Text("@\(person.handle)").font(.subheadline).foregroundStyle(filmSecondary)
@@ -2278,34 +2255,6 @@ struct ProfileScreen: View {
             PeopleScreen(handle: handle, kind: kind) { selectedPersonAfterDismissal = $0 }.filmSheetSurface()
         }
         .task(id: "\(handle)-\(store.revision)") { await load() }
-        .onChange(of: selectedPhoto) { _, item in
-            guard let item else { return }
-            uploadingPhoto = true
-            Task {
-                defer {
-                    selectedPhoto = nil
-                    uploadingPhoto = false
-                }
-                do {
-                    guard let data = try await item.loadTransferable(type: Data.self) else {
-                        throw ClientError.server("This picture could not be opened. Please choose another.")
-                    }
-                    let jpeg = try profileJPEG(from: data)
-                    guard store.viewer?.handle == handle else { throw ClientError.server("Please sign in again.") }
-                    try await store.uploadAvatar(jpeg)
-                } catch {
-                    photoError = error.localizedDescription
-                }
-            }
-        }
-        .alert("Couldn’t update profile picture", isPresented: Binding(
-            get: { photoError != nil },
-            set: { if !$0 { photoError = nil } }
-        )) {
-            Button("OK", role: .cancel) { photoError = nil }
-        } message: {
-            Text(photoError ?? "Please try again.")
-        }
         .accessibilityIdentifier("screen.profile")
     }
 
@@ -2802,6 +2751,7 @@ struct GuestProfileScreen: View {
 
 struct WelcomeScreen: View {
     @EnvironmentObject private var store: FilmStore
+    @State private var showingPrivacy = false
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
@@ -2820,11 +2770,15 @@ struct WelcomeScreen: View {
                 UserDefaults.standard.set(true, forKey: "hasSeenWelcome")
                 store.showWelcome = false
             }.accessibilityIdentifier("welcome.explore")
-            if let base = socialBaseURL {
-                Link("Privacy policy", destination: base.appendingPathComponent("social/privacy"))
-                    .font(.footnote).foregroundStyle(filmSecondaryAccent).padding(.bottom, 16)
-            }
+            Button("Privacy policy") { showingPrivacy = true }
+                .font(.footnote).foregroundStyle(filmSecondaryAccent).padding(.bottom, 16)
         }.frame(maxWidth: .infinity).interactiveDismissDisabled()
+        .sheet(isPresented: $showingPrivacy) {
+            NavigationStack {
+                InformationScreen(kind: .privacy)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showingPrivacy = false } } }
+            }.filmSheetSurface()
+        }
     }
 }
 
@@ -2958,12 +2912,17 @@ struct SettingsScreen: View {
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("settings.appearance")
                 }
-                if let viewer = store.viewer {
-                    LabeledContent("Username", value: "@\(viewer.handle)")
+                if store.viewer != nil {
+                    Section("Profile") {
+                        NavigationLink("Edit profile") { EditProfileScreen() }
+                            .accessibilityIdentifier("settings.editProfile")
+                    }
                 }
-                if let base = socialBaseURL {
-                    Link("Privacy", destination: base.appendingPathComponent("social/privacy"))
-                    Link("Contact support", destination: base.appendingPathComponent("social/support"))
+                Section {
+                    NavigationLink("Privacy") { InformationScreen(kind: .privacy) }
+                        .accessibilityIdentifier("settings.privacy")
+                    NavigationLink("Contact support") { InformationScreen(kind: .support) }
+                        .accessibilityIdentifier("settings.support")
                 }
                 if store.session != nil {
                     Button {
@@ -2999,6 +2958,236 @@ struct SettingsScreen: View {
             .sheet(isPresented: $showingDeletion) { DeleteAccountScreen().filmSheetSurface() }
         }
         .preferredColorScheme(appearance == "dark" ? .dark : .light)
+    }
+}
+
+private struct EditProfileScreen: View {
+    @EnvironmentObject private var store: FilmStore
+    @State private var name = ""
+    @State private var handle = ""
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var uploadingPhoto = false
+    @State private var saving = false
+    @State private var error: String?
+    @State private var saved = false
+
+    var body: some View {
+        List {
+            if let viewer = store.viewer {
+                Section("Profile picture") {
+                    PhotosPicker(selection: $selectedPhoto, matching: .images) { [uploadingPhoto] in
+                        HStack(spacing: 16) {
+                            Avatar(person: viewer, size: 64)
+                            Text(uploadingPhoto ? "Updating picture" : "Change profile picture")
+                            Spacer()
+                            if uploadingPhoto { FilmHeartbeat(size: 22) }
+                        }
+                    }
+                    .disabled(uploadingPhoto || saving)
+                    .accessibilityValue(uploadingPhoto ? "Uploading" : (viewer.avatarUrl == nil ? "No profile picture" : "Profile picture set"))
+                    .accessibilityIdentifier("settings.changePhoto")
+                }
+                Section("Profile details") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Name").font(.subheadline).foregroundStyle(filmSecondary)
+                        TextField("Name", text: $name)
+                            .textContentType(.name)
+                            .accessibilityIdentifier("settings.name")
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Username").font(.subheadline).foregroundStyle(filmSecondary)
+                        TextField("Username", text: $handle)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("settings.username")
+                    }
+                    if handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != viewer.handle {
+                        Text("Changing your username changes your public Lineup link. Previous links may stop working.")
+                            .font(.footnote).foregroundStyle(filmSecondary)
+                    }
+                    Button {
+                        Task { await saveProfile() }
+                    } label: {
+                        HStack {
+                            Text("Save changes")
+                            Spacer()
+                            if saving { FilmHeartbeat(size: 22) }
+                        }
+                    }
+                    .disabled(saving || uploadingPhoto || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("settings.saveProfile")
+                    if saved { Text("Profile updated.").font(.footnote).foregroundStyle(filmSecondary) }
+                }
+            }
+        }
+        .filmListSurface()
+        .navigationTitle("Edit profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            name = store.viewer?.name ?? ""
+            handle = store.viewer?.handle ?? ""
+        }
+        .onChange(of: name) { _, _ in saved = false }
+        .onChange(of: handle) { _, _ in saved = false }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item, let originalHandle = store.viewer?.handle else { return }
+            uploadingPhoto = true
+            Task {
+                defer { selectedPhoto = nil; uploadingPhoto = false }
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        throw ClientError.server("This picture could not be opened. Please choose another.")
+                    }
+                    guard store.session != nil, store.viewer?.handle == originalHandle else {
+                        throw ClientError.server("Your profile changed. Please try again.")
+                    }
+                    try await store.uploadAvatar(profileJPEG(from: data))
+                } catch { self.error = error.localizedDescription }
+            }
+        }
+        .alert("Couldn’t update profile", isPresented: Binding(
+            get: { error != nil }, set: { if !$0 { error = nil } }
+        )) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "Please try again.") }
+    }
+
+    private func saveProfile() async {
+        guard let previousViewer = store.viewer, !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            let result = try await store.request(body: [
+                "action": "profile",
+                "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
+                "handle": handle.trimmingCharacters(in: .whitespacesAndNewlines)
+            ])
+            guard let viewer = result.viewer ?? result.profile else { throw ClientError.invalidResponse }
+            guard store.session != nil, store.viewer?.handle == previousViewer.handle else {
+                throw ClientError.server("Your profile changed. Please try again.")
+            }
+            store.viewer = viewer
+            store.personNames[viewer.handle] = viewer.name
+            store.path = store.path.map { destination in
+                if case let .profile(currentHandle) = destination, currentHandle == previousViewer.handle {
+                    return .profile(viewer.handle)
+                }
+                return destination
+            }
+            name = viewer.name
+            handle = viewer.handle
+            store.revision += 1
+            saved = true
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+private enum InformationKind: String {
+    case privacy, support
+}
+
+private struct InformationDocument: Decodable {
+    struct Section: Decodable {
+        let heading: String
+        let paragraphs: [String]
+    }
+    let title: String
+    let sections: [Section]
+}
+
+private struct InformationContent: Decodable {
+    let supportEmail: String
+    let privacy: InformationDocument
+    let support: InformationDocument
+}
+
+private struct InformationScreen: View {
+    let kind: InformationKind
+    @State private var showingMail = false
+    @State private var copiedAddress = false
+    private static let content: InformationContent? = {
+        guard let url = Bundle.main.url(forResource: "FilmPulseInformation", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(InformationContent.self, from: data)
+    }()
+
+    private var document: InformationDocument? { kind == .privacy ? Self.content?.privacy : Self.content?.support }
+    private var supportEmail: String { Self.content?.supportEmail ?? "filmpulsesupport@icloud.com" }
+
+    var body: some View {
+        ScrollView {
+            if let document {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(Array(document.sections.enumerated()), id: \.offset) { index, section in
+                        VStack(alignment: .leading, spacing: 10) {
+                            if !section.heading.isEmpty { Text(section.heading).font(.headline) }
+                            if kind == .support && section.heading == "Credits" {
+                                Link(destination: URL(string: "https://www.themoviedb.org")!) {
+                                    Image("TMDBMark").resizable().scaledToFit().frame(width: 90, height: 28)
+                                        .accessibilityLabel("The Movie Database")
+                                }
+                            }
+                            ForEach(Array(section.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                                Text(paragraph).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if kind == .support && index == 0 { supportActions }
+                        }
+                    }
+                    if kind == .support {
+                        NavigationLink("Privacy") { InformationScreen(kind: .privacy) }
+                    } else {
+                        NavigationLink("Contact support") { InformationScreen(kind: .support) }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            } else {
+                Text("This information is currently unavailable.").padding(20)
+            }
+        }
+        .filmSurface()
+        .navigationTitle(document?.title ?? (kind == .privacy ? "Privacy" : "Contact support"))
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingMail) { SupportMailComposer(recipient: supportEmail) }
+        .accessibilityIdentifier(kind == .privacy ? "screen.privacy" : "screen.support")
+    }
+
+    @ViewBuilder private var supportActions: some View {
+        if MFMailComposeViewController.canSendMail() {
+            Button("Email FilmPulse Support") { showingMail = true }
+                .buttonStyle(FilmPrimaryButtonStyle())
+        } else {
+            Button("Copy support email") {
+                UIPasteboard.general.string = supportEmail
+                copiedAddress = true
+            }.buttonStyle(FilmPrimaryButtonStyle())
+            if copiedAddress { Text("Email address copied.").font(.footnote).foregroundStyle(filmSecondary) }
+        }
+    }
+}
+
+private struct SupportMailComposer: UIViewControllerRepresentable {
+    let recipient: String
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Coordinator { Coordinator(dismiss: dismiss) }
+
+    func makeUIViewController(context: Context) -> MFMailComposeViewController {
+        let controller = MFMailComposeViewController()
+        controller.mailComposeDelegate = context.coordinator
+        controller.setToRecipients([recipient])
+        controller.setSubject("FilmPulse Support")
+        return controller
+    }
+
+    func updateUIViewController(_ controller: MFMailComposeViewController, context: Context) {}
+
+    @MainActor final class Coordinator: NSObject, @preconcurrency MFMailComposeViewControllerDelegate {
+        let dismiss: DismissAction
+        init(dismiss: DismissAction) { self.dismiss = dismiss }
+        func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
+            dismiss()
+        }
     }
 }
 

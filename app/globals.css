@@ -309,26 +309,44 @@
   color: hsl(var(--foreground));
 }
 
-.social-information h1 {
+.filmpulse-help h1 {
   margin: 1.5rem 0 1rem;
   font-size: clamp(1.75rem, 5vw, 2.5rem);
   font-weight: 750;
 }
 
-.social-information h2 {
+.filmpulse-help h2 {
   margin-top: 1.5rem;
   font-size: 1.125rem;
   font-weight: 700;
 }
 
-.social-information p {
+.filmpulse-help p {
   margin: 0.5rem 0 1rem;
   line-height: 1.65;
 }
 
-.social-information a {
+.social-information > a,
+.filmpulse-help a,
+.filmpulse-help button {
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+.filmpulse-help button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.filmpulse-help [role="status"] {
+  margin-inline-start: .75rem;
+}
+
+.social-shell .filmpulse-help {
+  color: var(--s-text);
+  padding: 1rem 1rem 2rem;
+  max-width: 44rem;
+  margin-inline: auto;
 }
 
 /* Shared timing and same-origin page transitions for FilmPulse. */
