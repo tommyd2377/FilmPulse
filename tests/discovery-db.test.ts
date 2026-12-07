@@ -45,7 +45,11 @@ test("local Supabase discovery integration", async t => {
     return { movies, catalogs, missingCatalogs, page }
   }
   async function round(uid: string, next = preferences, seedId: number | null = null) {
-    return createRound(store, uid, { preferences: next, seedId, excludeIds: [] }, fixtureSource)
+    return createRound(store, uid, { preferences: next, seedId, excludeIds: [] }, fixtureSource, async id => {
+      const movie = movies.find(item => item.tmdbId === id)
+      assert.ok(movie, "Expected the seed in the local movie fixtures")
+      return movie
+    })
   }
 
   try {

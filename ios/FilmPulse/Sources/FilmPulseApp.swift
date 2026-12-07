@@ -3382,7 +3382,7 @@ struct SettingsScreen: View {
                             .frame(width: 90, height: 28, alignment: .leading)
                             .accessibilityLabel("The Movie Database")
                     }
-                    Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    Text("This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.")
                         .font(.footnote).foregroundStyle(filmSecondary)
                     Link("U.S. availability data from JustWatch", destination: URL(string: "https://www.justwatch.com")!)
                         .font(.footnote)

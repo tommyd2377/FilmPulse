@@ -14,6 +14,11 @@ type LegacyDocuments = Record<string, unknown>
 
 export async function importLegacyPreview(client: Client, documents: LegacyDocuments): Promise<{ catalogs: number; favorites: number }> {
   let catalogs = 0, favorites = 0
+  async function preserveFetchAge(movies: CatalogMovie[], timestamp: string | undefined) {
+    const parsed = timestamp ? Date.parse(timestamp) : NaN
+    const checkedAt = new Date(Number.isFinite(parsed) ? Math.min(parsed, Date.now()) : 0).toISOString()
+    await client.query("update film_discovery.movies set metadata_cached_at = least(metadata_cached_at, $2::timestamptz) where movie_id = any($1::bigint[])", [movies.map(movie => movie.tmdbId), checkedAt])
+  }
   for (const [path, value] of Object.entries(documents)) {
     if (!path.startsWith("discoveryCatalogs/")) continue
     const manifest = value as CatalogManifest
@@ -24,6 +29,7 @@ export async function importLegacyPreview(client: Client, documents: LegacyDocum
     if (movies.length !== manifest.movieCount) throw new Error("A legacy catalog is incomplete. Its backup has not been changed.")
     const snapshot = buildSnapshot({ ...manifest, id: randomUUID(), checkedAt: manifest.checkedAt ?? manifest.completedAt }, movies)
     await client.query("select public.filmpulse_discovery('catalog_publish', $1::jsonb)", [JSON.stringify({ manifest: snapshot.manifest, movies })])
+    await preserveFetchAge(movies, manifest.checkedAt ?? manifest.completedAt)
     catalogs++
   }
   for (const [path, value] of Object.entries(documents)) {
@@ -32,6 +38,8 @@ export async function importLegacyPreview(client: Client, documents: LegacyDocum
     if (!uuid.test(match[1]) || !uuid.test(match[2])) throw new Error("A legacy guest or round identifier is invalid. Its backup has not been changed.")
     const round = value as DiscoveryRound
     await client.query("select public.filmpulse_discovery('round_save', $1::jsonb)", [JSON.stringify({ uid: match[1], round })])
+    // Old round documents do not record when their film data was fetched.
+    await preserveFetchAge(round.movies, undefined)
     await client.query("update film_discovery.rounds set selected_id = $2, vote_created = $3 where round_id = $1", [round.id, round.selectedId, round.voteCreated])
   }
   for (const [path, value] of Object.entries(documents)) {
@@ -42,6 +50,7 @@ export async function importLegacyPreview(client: Client, documents: LegacyDocum
     await client.query("insert into film_discovery.favorites(guest_id,movie_id,origin_round,created_at) values ($1,$2,$3,$4) on conflict do nothing", [match[1], Number(match[2]), favorite.roundId, favorite.createdAt])
     favorites++
   }
+  await client.query("select film_discovery.expire_tmdb_cache()")
   return { catalogs, favorites }
 }
 

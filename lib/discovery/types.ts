@@ -36,6 +36,7 @@ export type CatalogMovie = {
   voteAverage: number
   voteCount: number
   originalLanguage: string
+  metadataExpired?: boolean
 }
 
 export type CatalogManifest = {
@@ -73,6 +74,7 @@ export type DiscoveryRound = {
   preferences: WatchPreferences
   movies: DiscoveryMovie[]
   seed: CatalogMovie | null
+  seedCheckedAt?: string
   catalogs: CatalogHealth[]
   missingCatalogs: string[]
   sourceNotice?: string

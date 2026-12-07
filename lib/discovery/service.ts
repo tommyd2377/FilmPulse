@@ -24,6 +24,7 @@ export const roundRequestSchema = z.object({
 export const pickRequestSchema = z.object({ roundId: z.string().uuid(), movieId: z.number().int().positive() }).strict()
 export const undoRequestSchema = z.object({ roundId: z.string().uuid() }).strict()
 export const resetRequestSchema = z.object({}).strict()
+const SEED_REFRESH_MS = 120 * 24 * 60 * 60 * 1000
 
 export async function createRound(store: DiscoveryStore, uid: string, input: z.infer<typeof roundRequestSchema>, source: MovieSource = onDemandMovies, resolveStartingMovie = startingMovie): Promise<DiscoveryRound> {
   const id = randomUUID(), now = new Date()
@@ -34,10 +35,22 @@ export async function createRound(store: DiscoveryStore, uid: string, input: z.i
   const favorite = input.seedId ? await store.getFavorite(uid, input.seedId) : null
   const previousSeed = input.seedId && previous?.seed?.tmdbId === input.seedId ? previous.seed : null
   if (input.seedId && !favorite && !previousSeed) throw new DiscoveryError("Choose a favorite from your movies first.")
-  const history = taste.history?.map(pick => pick.movie) ?? []
+  const history = taste.history?.map(pick => pick.movie).filter(movie => !movie.metadataExpired) ?? []
   // A searched title is a direction, not an implicit favorite. Resolve its
   // metadata on the server; later pages may reuse only this guest's saved seed.
-  const seed: CatalogMovie | null = input.startingMovieId ? await resolveStartingMovie(input.startingMovieId) : favorite?.movie ?? previousSeed ?? null
+  const previousCheckedAt = previousSeed && previous?.seedCheckedAt ? Date.parse(previous.seedCheckedAt) : NaN
+  const previousSeedIsFresh = previousSeed && !previousSeed.metadataExpired && Number.isFinite(previousCheckedAt)
+    && previousCheckedAt <= now.getTime() && now.getTime() - previousCheckedAt < SEED_REFRESH_MS
+  const savedSeed = previousSeed ?? favorite?.movie ?? null
+  let seed: CatalogMovie | null = null
+  let seedCheckedAt: string | undefined
+  if (input.startingMovieId || savedSeed && !previousSeedIsFresh) {
+    seed = await resolveStartingMovie(input.startingMovieId ?? savedSeed!.tmdbId)
+    seedCheckedAt = now.toISOString()
+  } else if (previousSeedIsFresh) {
+    seed = previousSeed
+    seedCheckedAt = previous!.seedCheckedAt
+  }
   const key = browseKey(input.preferences, seed)
   const context = seed ? { page: 0, seenIds: [] } : await store.getBrowseContext(uid, key)
   const page = Math.max(previous?.browse?.key === key ? previous.browse.page : 0, context.page) + 1
@@ -52,7 +65,7 @@ export async function createRound(store: DiscoveryStore, uid: string, input: z.i
     movies = [...movies, ...fill].slice(0, 6)
   }
   const round: DiscoveryRound = {
-    id, preferences: input.preferences, movies, seed, catalogs, missingCatalogs, ...(result.sourceNotice ? { sourceNotice: result.sourceNotice } : {}), browse: { key, page: result.page }, tasteVersion: taste.tasteVersion ?? 0,
+    id, preferences: input.preferences, movies, seed, ...(seedCheckedAt ? { seedCheckedAt } : {}), catalogs, missingCatalogs, ...(result.sourceNotice ? { sourceNotice: result.sourceNotice } : {}), browse: { key, page: result.page }, tasteVersion: taste.tasteVersion ?? 0,
     createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(), selectedId: null, voteCreated: false,
   }
   await store.saveRound(uid, round)

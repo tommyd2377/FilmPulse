@@ -145,6 +145,24 @@ test("page caches deduplicate concurrent requests, expire, and never retry failu
   assert.equal(calls, 3)
 })
 
+test("idle catalog entries are removed and the cleanup timer stops when empty", async t => {
+  let now = 1000, tick: (() => void) | undefined, cleared = 0, unreferenced = false
+  const timer = { unref: () => { unreferenced = true } } as unknown as NodeJS.Timeout
+  t.mock.method(globalThis, "setInterval", ((callback: () => void) => { tick = callback; return timer }) as typeof setInterval)
+  t.mock.method(globalThis, "clearInterval", (() => { cleared++ }) as typeof clearInterval)
+  const cached = createTmdbCache(async () => ({ results: [] }), () => now)
+  await cached("/discover/movie", {})
+  await cached("/watch/providers/movie", {})
+  assert.equal(unreferenced, true)
+  assert.ok(tick)
+  now += 16 * 60 * 1000
+  tick()
+  assert.equal(cleared, 0, "The provider list remains fresh")
+  now += 12 * 60 * 60 * 1000
+  tick()
+  assert.equal(cleared, 1, "The timer stops after both entries expire")
+})
+
 test("rounds page forward through owned context, save only offered movies, and ignore legacy catalogs", async () => {
   const rounds = new Map<string, DiscoveryRound>(), pages: number[] = []
   const store = {
@@ -307,6 +325,53 @@ test("a failed starting-movie lookup does not fall back to popular films or save
   await assert.rejects(createRound(store, "owner", { preferences, seedId: null, startingMovieId: 10, excludeIds: [] }, source, async () => { throw new Error("Movie unavailable") }), /Movie unavailable/)
   assert.equal(requested, 0)
   assert.equal(saved, 0)
+})
+
+test("an expired favorite is refreshed before it guides a new mix", async () => {
+  const expired = movie(10, { title: "Film temporarily unavailable", metadataExpired: true })
+  const fresh = movie(10, { title: "A Fresh Title", genreIds: [878] })
+  let saved = false
+  const store = {
+    takeQuota: async () => {},
+    getTaste: async () => ({ favorites: [10], history: [{ movie: expired, createdAt: "2026-01-01" }] }),
+    getFavorite: async () => ({ movie: expired, roundId: "old-round", createdAt: "2026-01-01" }),
+    saveRound: async () => { saved = true },
+  } as unknown as DiscoveryStore
+  const source: MovieSource = async (_watch, seed, page, excluded, history) => {
+    assert.deepEqual(seed, fresh)
+    assert.deepEqual(history, [])
+    assert.ok(excluded.has(10))
+    return { movies: [], catalogs: [], missingCatalogs: [], page }
+  }
+  const result = await createRound(store, "owner", { preferences, seedId: 10, excludeIds: [] }, source, async id => {
+    assert.equal(id, 10)
+    return fresh
+  })
+  assert.deepEqual(result.seed, fresh)
+  assert.equal(saved, true)
+})
+
+test("paging retains a searched seed's fetch time and refreshes it when old", async () => {
+  const film = movie(10)
+  const rounds = new Map<string, DiscoveryRound>()
+  let lookups = 0
+  const store = {
+    takeQuota: async () => {},
+    getTaste: async () => ({ favorites: [] }),
+    getFavorite: async () => null,
+    getRound: async (_uid: string, id: string) => rounds.get(id) ?? null,
+    saveRound: async (_uid: string, round: DiscoveryRound) => { rounds.set(round.id, round) },
+  } as unknown as DiscoveryStore
+  const source: MovieSource = async (_preferences, _seed, page) => ({ movies: [], catalogs: [], missingCatalogs: [], page })
+  const resolve = async () => { lookups++; return film }
+  const first = await createRound(store, "owner", { preferences, seedId: null, startingMovieId: 10, excludeIds: [] }, source, resolve)
+  const second = await createRound(store, "owner", { preferences, seedId: 10, previousRoundId: first.id, excludeIds: [] }, source, resolve)
+  assert.equal(second.seedCheckedAt, first.seedCheckedAt)
+  assert.equal(lookups, 1)
+  second.seedCheckedAt = new Date(Date.now() - 121 * 24 * 60 * 60 * 1000).toISOString()
+  const third = await createRound(store, "owner", { preferences, seedId: 10, previousRoundId: second.id, excludeIds: [] }, source, resolve)
+  assert.equal(lookups, 2)
+  assert.notEqual(third.seedCheckedAt, second.seedCheckedAt)
 })
 
 test("different picked movies with identical genres produce different related batches, never generic popular substitutes", async () => {

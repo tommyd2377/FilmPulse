@@ -7,6 +7,7 @@ const pending = new Map<string, Promise<CatalogObject>>()
 const maxCachedRequests = 180
 const maxConcurrentRequests = 24
 const ttl = 10 * 60_000
+let cleanup: ReturnType<typeof setInterval> | undefined
 
 function object(value: unknown): CatalogObject {
   return value && typeof value === "object" && !Array.isArray(value) ? value as CatalogObject : {}
@@ -82,6 +83,19 @@ async function tmdb(path: string, query: Record<string, string> = {}) {
       const data = object(await response.json())
       if (cache.size >= maxCachedRequests) cache.delete(cache.keys().next().value!)
       cache.set(cacheKey, { data, expires: Date.now() + ttl })
+      if (!cleanup) {
+        cleanup = setInterval(() => {
+          const currentTime = Date.now()
+          for (const [entryKey, entry] of cache) {
+            if (entry.expires <= currentTime) cache.delete(entryKey)
+          }
+          if (!cache.size) {
+            clearInterval(cleanup)
+            cleanup = undefined
+          }
+        }, ttl)
+        cleanup.unref()
+      }
       return data
     } catch (error) {
       if (error instanceof SocialError) throw error

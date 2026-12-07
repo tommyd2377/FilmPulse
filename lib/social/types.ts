@@ -1,6 +1,6 @@
-export type Film = { id: number; title: string; year: number | null; posterUrl: string | null; mediaType?: "movie" | "tv"; overview?: string; director?: string; runtime?: number; trailerUrl?: string; watchUrl?: string; recommendedBy?: Person[] }
+export type Film = { id: number; title: string; year: number | null; posterUrl: string | null; mediaType?: "movie" | "tv"; overview?: string; director?: string; runtime?: number; trailerUrl?: string; watchUrl?: string; recommendedBy?: Person[]; tmdbExpired?: boolean }
 export type Person = { handle: string; name: string; bio?: string; avatarUrl?: string | null; followers?: number; following?: number; topFilmTitle?: string | null }
-export type RecommendationMedia = { id: number; mediaType: "movie" | "tv"; title: string; year: number | null; posterUrl: string | null }
+export type RecommendationMedia = { id: number; mediaType: "movie" | "tv"; title: string; year: number | null; posterUrl: string | null; tmdbExpired?: boolean }
 export type PrivateRecommendation = { id: string; sender: Person; media: RecommendationMedia; createdAt: string; note?: string | null }
 export type ReactionValue = 2 | 1 | -1 | -2
 export type Comment = { id: string; person: Person; text: string; createdAt: string }

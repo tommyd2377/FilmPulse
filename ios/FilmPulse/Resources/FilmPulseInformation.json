@@ -80,7 +80,7 @@
       {
         "heading": "Credits",
         "paragraphs": [
-          "This product uses the TMDB API but is not endorsed or certified by TMDB. Watch availability is supplied by JustWatch and varies by region."
+          "This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. Watch availability is supplied by JustWatch and varies by region."
         ]
       }
     ]

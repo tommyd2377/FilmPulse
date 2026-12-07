@@ -11,16 +11,31 @@ const PROVIDER_TTL = 12 * 60 * 60 * 1000
 
 export function createTmdbCache(request: JsonRequest, now = Date.now) {
   const entries = new Map<string, CachedValue>(), pending = new Map<string, Promise<CachedValue>>()
+  let cleanup: ReturnType<typeof setInterval> | undefined
   return async (path: string, params: Record<string, string>): Promise<CachedValue> => {
     const key = JSON.stringify([path, Object.entries(params).sort(([a], [b]) => a.localeCompare(b))])
     const cached = entries.get(key)
     if (cached && cached.expiresAt > now()) return cached
+    entries.delete(key)
     if (pending.has(key)) return pending.get(key)!
     const operation = (async () => {
       const data = await request(path, params)
       const checkedAt = now(), value = { data, checkedAt, expiresAt: checkedAt + (path === "/watch/providers/movie" ? PROVIDER_TTL : PAGE_TTL) }
       entries.delete(key); entries.set(key, value)
       while (entries.size > 240) entries.delete(entries.keys().next().value!)
+      if (!cleanup) {
+        cleanup = setInterval(() => {
+          const currentTime = now()
+          for (const [entryKey, entry] of entries) {
+            if (entry.expiresAt <= currentTime) entries.delete(entryKey)
+          }
+          if (!entries.size) {
+            clearInterval(cleanup)
+            cleanup = undefined
+          }
+        }, PAGE_TTL)
+        cleanup.unref()
+      }
       return value
     })().finally(() => pending.delete(key))
     pending.set(key, operation)

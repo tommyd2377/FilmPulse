@@ -83,12 +83,73 @@ async function socialSession(user: Awaited<ReturnType<typeof hostedUser>>): Prom
   const terms = termsEnabled() ? await rpc<{ acceptedVersion: string | null }>("status", user.id, {}, "filmpulse_terms") : null
   return { ...result, accountRestricted: data.accountRestricted, needsProfile: !data.accountRestricted && !result.viewer, accountDeletionMethod: accountDeletionMethod(user), ...(terms ? { termsVersion: TERMS_VERSION, ...TERMS_DOCUMENTS, needsTerms: !!result.viewer && terms.acceptedVersion !== TERMS_VERSION } : {}) }
 }
-async function ensureFilms(filmIds: number[], fresh?: Film) {
+async function ensureFilms(filmIds: number[]) {
   const { missing } = await rpc<{ missing: number[] }>("films_missing", null, { filmIds })
   // At most three catalogue lookups run concurrently during a lineup save.
   for (let index = 0; index < missing.length; index += 3) {
-    await Promise.all(missing.slice(index, index + 3).map(async id => saveFilm(fresh?.id === id ? fresh : await getCatalogFilm(id))))
+    await Promise.all(missing.slice(index, index + 3).map(async id => saveFilm(await getCatalogFilm(id))))
   }
+}
+
+// Expired catalogue fields are removed from storage while their social links remain.
+// Rehydrate visible entries on demand and keep the placeholder if TMDB is unavailable.
+async function refreshFilmIds(ids: number[]): Promise<Map<number, Film>> {
+  const restored = new Map<number, Film>()
+  for (let index = 0; index < ids.length; index += 10) {
+    await Promise.all(ids.slice(index, index + 10).map(async id => {
+      try {
+        const film = await getCatalogFilm(id)
+        restored.set(id, film)
+        await saveFilm(film).catch(() => {})
+      } catch {}
+    }))
+  }
+  return restored
+}
+
+async function restoreExpiredTitles(result: SocialResponse, uid: string | null = null): Promise<SocialResponse> {
+  const films = [
+    ...(result.films ?? []), ...(result.lineup ?? []), ...(result.likes ?? []),
+    ...(result.dislikes ?? []), ...(result.shared ?? []),
+    ...(result.feed ?? []).flatMap(item => item.film ? [item.film] : []),
+    ...(result.film ? [result.film] : []),
+  ]
+  const expired = [...new Set(films.filter(film => film.tmdbExpired).map(film => film.id))].slice(0, 40)
+  const restored = await refreshFilmIds(expired)
+  const restore = (film: Film) => restored.has(film.id) ? { ...film, ...restored.get(film.id), tmdbExpired: false } : film
+  if (result.films) result.films = result.films.map(restore)
+  if (result.lineup) result.lineup = result.lineup.map(restore)
+  if (result.likes) result.likes = result.likes.map(restore)
+  if (result.dislikes) result.dislikes = result.dislikes.map(restore)
+  if (result.shared) result.shared = result.shared.map(restore)
+  if (result.feed) result.feed = result.feed.map(item => item.film ? { ...item, film: restore(item.film) } : item)
+  if (result.film) result.film = restore(result.film)
+
+  const recommendations = (result.recommendations ?? []).filter(item => item.media.tmdbExpired).slice(0, 40)
+  for (let index = 0; index < recommendations.length; index += 10) {
+    await Promise.all(recommendations.slice(index, index + 10).map(async item => {
+      try {
+        const media = await getRecommendationMedia(item.media.mediaType, item.media.id)
+        item.media = media
+        await rpc("recommendation_refresh", uid, { id: item.id, media }, "filmpulse_tmdb_cache").catch(() => {})
+      } catch {}
+    }))
+  }
+  return result
+}
+
+async function restoreSearchPeople(result: SocialResponse, uid: string | null): Promise<SocialResponse> {
+  const handles = (result.people ?? []).filter(person => person.topFilmTitle === "Title unavailable").map(person => person.handle)
+  if (!handles.length) return result
+  try {
+    const expired = await rpc<{ films: { handle: string; id: number }[] }>("top_films", uid, { handles }, "filmpulse_tmdb_cache")
+    const films = await refreshFilmIds([...new Set(expired.films.map(film => film.id))])
+    const titles = new Map(expired.films.map(film => [film.handle, films.get(film.id)?.title]))
+    for (const person of result.people ?? []) {
+      if (titles.has(person.handle)) person.topFilmTitle = titles.get(person.handle) ?? null
+    }
+  } catch {}
+  return result
 }
 
 export async function hostedGet(params: URLSearchParams, token?: string | null): Promise<SocialResponse> {
@@ -101,7 +162,7 @@ export async function hostedGet(params: URLSearchParams, token?: string | null):
       if (session.needsTerms || session.needsProfile) throw new SocialError(TERMS_ERROR, 403)
     }
     if (view === "recommendationRecipients") return recommendationRpc("recipients", user.id)
-    if (view === "recommendationInbox") return recommendationRpc("inbox", user.id)
+    if (view === "recommendationInbox") return restoreExpiredTitles(await recommendationRpc("inbox", user.id), user.id)
     const kind = params.get("kind")
     if (kind !== "movie" && kind !== "tv") throw new SocialError("Choose movies or TV.")
     return { media: await searchRecommendationMedia(kind, params.get("q") || "") }
@@ -115,30 +176,30 @@ export async function hostedGet(params: URLSearchParams, token?: string | null):
       const { bio: _bio, ...credit } = item.credit
       return { ...item, credit }
     })
-    return result
+    return restoreExpiredTitles(result)
   }
   if (view === "profile") {
     const result = await rpc("profile_get", uid, { handle: params.get("handle") })
     if (uid && result.viewer && result.profile && result.viewer.handle === result.profile.handle) {
       const unread = await rpc<{ unreadRecommendationCount: number }>("count", uid, {}, "filmpulse_recommendation_status")
-      return { ...result, shared: [], unreadRecommendationCount: unread.unreadRecommendationCount }
+      return restoreExpiredTitles({ ...result, shared: [], unreadRecommendationCount: unread.unreadRecommendationCount })
     }
-    return result
+    return restoreExpiredTitles(result)
   }
   if (view === "people") return rpc("people", uid, { handle: params.get("handle"), kind: params.get("kind") })
   if (view === "film") {
     const item = await getCatalogFilm(Number(params.get("filmId")))
-    await ensureFilms([item.id], item)
+    await saveFilm(item)
     return { ...await rpc("film_get", uid, { filmId: item.id, credit: params.get("credit") }), film: item }
   }
   if (view === "search" && params.get("kind") === "users") {
-    if (user) return rpc("search_users", uid, { q: params.get("q") || "" })
+    if (user) return restoreSearchPeople(await rpc("search_users", uid, { q: params.get("q") || "" }), uid)
     const { database } = await clients()
     const { data, error } = await database.rpc("filmpulse_profile_photo", { p_action: "guest_search", p_uid: null, p_args: { q: params.get("q") || "" } })
     if (error) throw new SocialError("The social service is unavailable.", 503)
-    return data as SocialResponse
+    return restoreSearchPeople(data as SocialResponse, uid)
   }
-  if (view === "popular" && params.get("kind") === "friends") return rpc("popular_friends", uid, {})
+  if (view === "popular" && params.get("kind") === "friends") return restoreExpiredTitles(await rpc("popular_friends", uid, {}))
   if (view === "search" || view === "popular") {
     const kind = view === "search" ? "search" : params.get("kind") === "theaters" ? "theaters" : "top"
     const [films, session] = await Promise.all([
