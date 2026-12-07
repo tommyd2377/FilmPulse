@@ -6,7 +6,9 @@ The iPhone simulator displayed the approved mirrored hands in the rating sheet a
 
 On December 6, the owner enabled Push Notifications for `me.thomasdevito.filmpulse`. After the capability was verified in Apple Developer, Xcode refreshed the profile and signed build 5 from commit `16523a8`. The archive passed strict signature verification. The regular App Store Connect export included the production push entitlement. Apple accepted the upload at 4:54 p.m. ET and completed processing. App Store Connect lists FilmPulse 1.0 (5) as Testing in the FilmPulse Internal group. The owner reported that the build looks good.
 
-The simulator registered and removed a fictional device, opened Recommendations for the matching account after a notification tap, and kept a different account out of that inbox. Delivery through Apple still needs a device test. The FilmPulse Vercel production settings need `FILMPULSE_APNS_TEAM_ID`, `FILMPULSE_APNS_KEY_ID`, and `FILMPULSE_APNS_PRIVATE_KEY` before the service can send notifications.
+The simulator registered and removed a fictional device, opened Recommendations for the matching account after a notification tap, and kept a different account out of that inbox. On December 6 the owner registered a production APNs key restricted to the FilmPulse bundle ID. All three server settings were present after configuration. Vercel deployment `dpl_65b9UgQLFJJWWErjwETXusBWKz8d` reached Ready and served `getfilmpulse.vercel.app`. An aggregate check on December 6 found zero production device registrations. Delivery to a physical iPhone still needs verification. On build 5, a signed-in tester enables **Profile → Settings → Notifications → Private recommendations**. A new private recommendation to that tester should then display an alert and open the Recommendations inbox when tapped.
+
+App Store Connect retained build 5 on the version 1.0 submission draft after reload. The English (U.S.) App Privacy draft includes Device ID for app functionality, linked to the account, with tracking off. The label is awaiting publication.
 
 ## Build 4 local archive
 

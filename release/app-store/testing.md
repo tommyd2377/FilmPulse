@@ -58,6 +58,14 @@ Two synthetic accounts verified the shared acceptance record in both directions.
 
 The public privacy and support pages each returned HTTP 200 and included every paragraph in the shared app content. An isolated browser check covered in-app navigation, profile edits, a duplicate username and photo persistence after reload. The native simulator build included both documents. The Settings UI test stalled in CoreSimulator, and the moved photo picker and in-app information screens still need verification on a physical iPhone with a build newer than 3. Provider log and backup retention still need confirmation against the privacy notice. [Privacy answers](privacy-answers.md)
 
+## Build 5 privacy and deletion checks
+
+The seven sections of the privacy document bundled in build 5's source at `16523a8` match the visible text on the public `/social/privacy` page, the URL recorded in the App Store listing notes. The App Store Connect draft lists the same URL. Opening the policy from the physical iPhone on build 5 remains a device check.
+
+Seven isolated tests passed for guest reads, synthetic account and photo deletion, terms, and mocked hosted profile and email behavior. A separate rolled-back hosted database check verified synthetic account cascades and left no test records. The hosted provider, fresh sign-in confirmation, and installed iPhone deletion flow remain to be tested with designated disposable accounts. [Backend QA](backend-qa.md)
+
+On December 6 the production availability checks for Google on iPhone, Google on web and Apple on web each returned `available: false`. The build includes the native Sign in with Apple entitlement. A successful Apple provider sign-in on the device remains unverified. The isolated social regression suite passed all 44 tests, and TypeScript checking passed.
+
 ## Still required before distribution
 
 Continue physical iPhone checks for gestures, haptics, accessibility, sharing, Universal Links, reactions and the Settings color fix. Verify returning-profile email sign-in, Apple and Google sign-in, and account deletion with explicitly authorized test accounts and providers. Test moderation operations and privacy disclosures against the deployed environment.

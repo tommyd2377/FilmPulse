@@ -47,3 +47,11 @@ A cold native-style guest invoked the actual local HTTP route in process with na
 ## Build 4 hosted migrations — December 6, 2026
 
 The existing FilmPulse project applied `20261206182813_profile_bio` followed by `20261206182819_profile_terms_acceptance`. Those timestamps match the migration filenames in Git. A read-only metadata check confirmed the profile bio column and the acceptance table with row-level security enabled. All six public FilmPulse social functions allow the service role to execute them and deny execution to the anonymous and authenticated client roles.
+
+## Build 5 hosted synthetic check — December 6, 2026
+
+Read-only metadata confirmed row-level security on every `film_social` table and showed that anonymous and authenticated roles cannot execute the ten FilmPulse public functions. The service role can execute them. The account-owned tables use cascading foreign keys from the Auth user or profile. The applicable user-created triggers were inspected before the transaction.
+
+One rolled-back transaction created two fresh synthetic identities and checked movie and TV Lineup entries, a reaction, comment, reports, follow and block, private recommendation, photo, terms acceptance, and a fake device registration. A guest profile read returned the synthetic Lineup with a null viewer. After checking the synthetic identities and ownership, deleting one synthetic Auth row removed its associated records, including the photo, acceptance and registration. An independent query after rollback found no synthetic records in the checked tables. No Auth admin API, provider sign-in, device delivery, or external message was used. The initial attempt failed on a SQL variable-name ambiguity before inserting rows, and a separate query confirmed the synthetic identities were absent before the corrected transaction.
+
+This database check does not verify the installed app's deletion flow, Auth provider reauthentication, Apple token revocation, or external provider retention.

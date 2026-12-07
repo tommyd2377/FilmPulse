@@ -14,9 +14,9 @@ On a film’s **Comment Board**, a comment’s menu offers reporting. Another pe
 
 ## Publisher preparation
 
-- These notes describe the Settings update. If testing TestFlight build 3, the photo picker is still on the profile avatar, and the name and username editor is available in the newer source build. Verify which build is attached before saving the notes.
+- App Store Connect retained FilmPulse 1.0 (5) on the submission draft after reload. This build includes the Settings profile editor.
 - On December 6, the owner signed in to the hosted web app with a code sent to the dedicated reviewer inbox. In a private Brave window, the bare feed prompted for a token and the protected read-only link displayed the FilmPulse message and code. The reviewer address, link and instructions were saved in version 1.0’s private App Review Notes and verified after reload. Live credentials belong only in those private fields. [Reviewer access test](testing.md#reviewer-access-check--december-6-2026)
-- Before submission, repeat email sign-in on the candidate iPhone build using a newly requested code and the protected link. Confirm access to the signed-in features and check Apple’s separate sign-in fields during submission preparation.
+- Before submission, repeat email sign-in on the candidate iPhone build using a newly requested code and the protected link. The private User name field contains the reviewer address. FilmPulse uses a one-time code for that account. Confirm the reviewer can reach signed-in features from the candidate.
 - Prepare a second synthetic profile that follows the first, a Lineup with several films, a visible non-abusive comment, and one private recommendation in the first account's inbox. Add that companion's username and its actual HTTPS Lineup link to the reviewer notes. Verify the link from a signed phone.
 - Use separate disposable accounts to test deletion before review. Recheck that the primary reviewer can still sign in from a fresh install and that their account will stay available during review. The local demo credentials only work against the Mac fixture service.
 - Enter the responsible person's real name, monitored email address and phone number in App Store Connect's private review-contact fields. No personal Apple or Google account credentials are needed by the reviewer.

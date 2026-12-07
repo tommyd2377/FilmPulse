@@ -26,7 +26,7 @@ Loved it? Give it two thumbs up. You can also choose one thumb up, one thumb dow
 
 Have a particular person in mind? Send a movie or TV recommendation privately to someone who follows you. They’ll find it in their FilmPulse inbox.
 
-Search for movies and people, browse what’s popular, or see your friends’ picks. Start exploring as a guest and sign in when you’re ready to join the conversation.
+Search for movies, TV shows and people, browse what’s popular, or see your friends’ picks. Start exploring as a guest and sign in when you’re ready to join the conversation.
 
 ## Keywords
 
