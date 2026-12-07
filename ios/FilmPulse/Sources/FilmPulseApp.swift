@@ -3273,7 +3273,7 @@ struct AuthenticationScreen: View {
                                 .frame(width: 20, height: 20).clipped()
                                 .accessibilityHidden(true)
                             Text("Continue with Google")
-                                .font(.custom("GoogleSans-Medium", size: 14, relativeTo: .body))
+                                .font(.custom("GoogleSans-Medium", size: 18, relativeTo: .body))
                         }
                             .foregroundStyle(Color(red: 31 / 255, green: 31 / 255, blue: 31 / 255))
                             .frame(maxWidth: .infinity, minHeight: 48)
