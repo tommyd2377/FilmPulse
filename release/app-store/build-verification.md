@@ -4,7 +4,7 @@
 
 The iPhone simulator displayed the approved mirrored hands in the rating sheet and in the selected Rate button. Both double ratings were selectable and fit in the button. Two thumbs down uses a vertical flip of the two-thumbs-up pair.
 
-On December 6, the owner enabled Push Notifications for `me.thomasdevito.filmpulse`. After the capability was verified in Apple Developer, Xcode refreshed the profile and signed build 5 from commit `16523a8`. The archive passed strict signature verification. The regular App Store Connect export included the production push entitlement. Apple accepted the upload at 4:54 p.m. ET and completed processing. FilmPulse 1.0 (5) was selectable for the FilmPulse Internal group. Group assignment awaited the owner's final Add confirmation.
+On December 6, the owner enabled Push Notifications for `me.thomasdevito.filmpulse`. After the capability was verified in Apple Developer, Xcode refreshed the profile and signed build 5 from commit `16523a8`. The archive passed strict signature verification. The regular App Store Connect export included the production push entitlement. Apple accepted the upload at 4:54 p.m. ET and completed processing. App Store Connect lists FilmPulse 1.0 (5) as Testing in the FilmPulse Internal group. The owner reported that the build looks good.
 
 The simulator registered and removed a fictional device, opened Recommendations for the matching account after a notification tap, and kept a different account out of that inbox. Delivery through Apple still needs a device test. The FilmPulse Vercel production settings need `FILMPULSE_APNS_TEAM_ID`, `FILMPULSE_APNS_KEY_ID`, and `FILMPULSE_APNS_PRIVATE_KEY` before the service can send notifications.
 
