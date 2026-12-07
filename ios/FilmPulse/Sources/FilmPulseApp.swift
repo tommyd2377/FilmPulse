@@ -3267,10 +3267,20 @@ struct AuthenticationScreen: View {
                             .font(.caption).foregroundStyle(filmSecondary)
                     }
                     Button { Task { await store.signInWithGoogle() } } label: {
-                        Label("Continue with Google", systemImage: "person.crop.circle")
+                        HStack(spacing: 12) {
+                            Image("GoogleSignInMark")
+                                .resizable().frame(width: 44, height: 44)
+                                .frame(width: 20, height: 20).clipped()
+                                .accessibilityHidden(true)
+                            Text("Continue with Google")
+                                .font(.custom("GoogleSans-Medium", size: 14, relativeTo: .body))
+                        }
+                            .foregroundStyle(Color(red: 31 / 255, green: 31 / 255, blue: 31 / 255))
                             .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 116 / 255, green: 119 / 255, blue: 117 / 255), lineWidth: 1))
+                            .contentShape(Rectangle())
                     }
-                    .filmGlassInput()
                     .buttonStyle(FilmPressStyle())
                     .disabled(store.busy || store.googleAvailable != true)
                     .accessibilityIdentifier("auth.google")
