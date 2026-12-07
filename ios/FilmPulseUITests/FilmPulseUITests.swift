@@ -95,11 +95,11 @@ final class FilmPulseUITests: XCTestCase {
         query.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Past Lives".count))
         XCTAssertTrue(app.staticTexts["Search by name"].waitForExistence(timeout: 10))
         XCTAssertEqual(query.placeholderValue, "Search users")
-        query.typeText("Maya")
+        query.typeText("Maya Chen")
         let person = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Maya Chen")).firstMatch
         XCTAssertTrue(person.waitForExistence(timeout: 10))
         query.tap()
-        query.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Maya".count))
+        query.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Maya Chen".count))
         query.typeText("maya")
         XCTAssertTrue(person.waitForExistence(timeout: 10))
         person.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()

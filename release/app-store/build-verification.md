@@ -8,7 +8,7 @@ On both the signed-in profile and another person’s profile, the native thumbs-
 
 On an iPhone simulator, guest and signed-in fixture accounts opened and dismissed a movie poster and a TV poster with a single tap. Double-tapping opened the four choices in Rate directly. The poster uses the portfolio’s 800 ms easing curve and 8-point background blur.
 
-The web poster passed local WebKit checks for single and double activation, the four rating choices, keyboard and focus handling, and resizing during dismissal. Build 6 reached processing in App Store Connect on December 7. Build 7 adds the shortened **Search by name** prompt on the Users tab.
+The web poster passed local WebKit checks for single and double activation, the four rating choices, keyboard and focus handling, and resizing during dismissal. Build 6 reached processing in App Store Connect on December 7. On an iPhone simulator and in mobile WebKit, the Users tab showed **Search by name** below the **Search users** field. The iPhone test found a fixture user by full name and by username. This copy is included in the signed 1.0 (7) archive.
 
 The optional recommendation note supports 250 Unicode code points on iPhone and web. Local sender and recipient tests covered the limit, multiline quotes under the sender, and recommendations without notes. On December 7 the hosted database accepted the nullable note field and retained private access to the inbox. Existing recommendations have no note. The push alert remains generic.
 

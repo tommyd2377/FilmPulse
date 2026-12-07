@@ -490,7 +490,7 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
         next = { ...next, handle: renamed }
         window.history.replaceState({ ...event.state, socialLocation: next }, "", locationPath(next))
       }
-      animateRoute(() => { setLocation(next); setModal(null) }, direction)
+      animateRoute(() => { setLocation(next); setModal(null); setRecommendationDetail(null) }, direction)
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
