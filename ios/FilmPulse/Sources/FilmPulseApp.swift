@@ -2344,7 +2344,6 @@ struct CommentsScreen: View {
 struct ProfileScreen: View {
     let handle: String
     @EnvironmentObject private var store: FilmStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var response: SocialResponse?
     @State private var failure: String?
@@ -2479,8 +2478,6 @@ struct ProfileScreen: View {
                             .tag("down")
                         Text("Activity").tag("activity")
                     }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.bottom, 8)
-                        .animation(reduceMotion ? nil : FilmMotion.curve, value: selected)
-                    Group {
                     if store.viewer == nil && selected != "lineup" {
                         VStack(spacing: 12) {
                             Text("Sign in to see \(person.name)’s activity.").foregroundStyle(filmSecondary)
@@ -2509,13 +2506,8 @@ struct ProfileScreen: View {
                         if items.isEmpty { Text("No films here yet.").foregroundStyle(filmSecondary).padding(24) }
                         else { LazyVStack(spacing: 0) { ForEach(items) { FilmRow(film: $0, credit: handle) } } }
                     }
-                    }
-                    .id(selected)
-                    .transition(reduceMotion ? .identity : .opacity)
-                    .animation(reduceMotion ? nil : FilmMotion.curve, value: selected)
                 } else { FilmHeartbeat().padding(40) }
             }.refreshable { await load() }
-                .animation(reduceMotion ? nil : FilmMotion.curve, value: selected)
         }
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .navigationBar)

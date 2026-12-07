@@ -1,5 +1,11 @@
 # FilmPulse 1.0 build verification
 
+## Build 8 profile tabs
+
+On December 7, iPhone Mirroring showed Activity text over the previous tab’s posters and film titles during a switch. Switching to an empty thumbs-down list also left its message visible over the outgoing activity. Build 8 removes the 0.8-second crossfade and the selection animation on the enclosing scroll view. The native segmented control handles its own selection highlight.
+
+An iPhone simulator exercised all four sections with a populated Lineup, likes and Activity, and an empty dislikes list. Recordings of the same Lineup-to-thumbs-up switch showed both lists on the old build and only the selected list on build 8. The signed 1.0 (8) export passed strict signature verification and retained build 7’s entitlements. Apple accepted the TestFlight upload on December 7 at 4:08 p.m. ET.
+
 ## Builds 6 and 7 — activity, profiles, recommendations and posters
 
 On December 7, the iPhone simulator showed long activity sentences wrapping to the start of the actor’s name on Home and Profile Activity. The profile name and film title each opened their own destination, including when the title continued onto a second line. A 320-point web rendering check showed the existing web feed already wrapped at the same left edge.
