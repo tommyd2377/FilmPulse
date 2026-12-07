@@ -32,3 +32,12 @@ export function validateComment(value: unknown): string {
   checkLanguage(text)
   return text
 }
+
+export function normalizeRecommendationNote(value: unknown): string | undefined {
+  if (typeof value !== "string") throw new SocialError("Enter a note up to 250 characters.")
+  const note = value.replace(/\r\n?/g, "\n").trim()
+  if (Array.from(note).length > 250 || note.includes("\0")) throw new SocialError("Enter a note up to 250 characters.")
+  if (!note) return undefined
+  checkLanguage(note)
+  return note
+}

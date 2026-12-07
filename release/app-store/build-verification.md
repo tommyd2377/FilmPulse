@@ -1,12 +1,18 @@
 # FilmPulse 1.0 build verification
 
-## Build 6 activity feed and profile tabs
+## Builds 6 and 7 — activity, profiles, recommendations and posters
 
 On December 7, the iPhone simulator showed long activity sentences wrapping to the start of the actor’s name on Home and Profile Activity. The profile name and film title each opened their own destination, including when the title continued onto a second line. A 320-point web rendering check showed the existing web feed already wrapped at the same left edge.
 
 On both the signed-in profile and another person’s profile, the native thumbs-up and thumbs-down tabs use the web’s Lucide outlines. Simulator checks verified both tabs select the corresponding list and expose accessible labels and selected states. Both images are present in the compiled asset catalog. Xcode archived version 1.0 (6) and exported a regular App Store Connect package. The exported app passed strict signature verification, uses the production push entitlement, and has the beta reporting entitlement.
 
-After the owner enabled notifications on December 7, the hosted registration count increased from zero to one production device. Device registration and receipt of a particular recommendation are separate checks.
+On an iPhone simulator, guest and signed-in fixture accounts opened and dismissed a movie poster and a TV poster with a single tap. Double-tapping opened the four choices in Rate directly. The poster uses the portfolio’s 800 ms easing curve and 8-point background blur.
+
+The web poster passed local WebKit checks for single and double activation, the four rating choices, keyboard and focus handling, and resizing during dismissal. Build 6 reached processing in App Store Connect on December 7. Build 7 adds the shortened **Search by name** prompt on the Users tab.
+
+The optional recommendation note supports 250 Unicode code points on iPhone and web. Local sender and recipient tests covered the limit, multiline quotes under the sender, and recommendations without notes. On December 7 the hosted database accepted the nullable note field and retained private access to the inbox. Existing recommendations have no note. The push alert remains generic.
+
+After the owner enabled notifications on December 7, the hosted registration count increased from zero to one production device. The owner then confirmed receipt of a private recommendation notification on the physical iPhone.
 
 ## Build 5 signing and notification checks
 
@@ -14,7 +20,7 @@ The iPhone simulator displayed the approved mirrored hands in the rating sheet a
 
 On December 6, the owner enabled Push Notifications for `me.thomasdevito.filmpulse`. After the capability was verified in Apple Developer, Xcode refreshed the profile and signed build 5 from commit `16523a8`. The archive passed strict signature verification. The regular App Store Connect export included the production push entitlement. Apple accepted the upload at 4:54 p.m. ET and completed processing. App Store Connect lists FilmPulse 1.0 (5) as Testing in the FilmPulse Internal group. The owner reported that the build looks good.
 
-The simulator registered and removed a fictional device, opened Recommendations for the matching account after a notification tap, and kept a different account out of that inbox. On December 6 the owner registered a production APNs key restricted to the FilmPulse bundle ID. All three server settings were present after configuration. Vercel deployment `dpl_65b9UgQLFJJWWErjwETXusBWKz8d` reached Ready and served `getfilmpulse.vercel.app`. An aggregate check on December 6 found zero production device registrations. Delivery to a physical iPhone still needs verification. On build 5, a signed-in tester enables **Profile → Settings → Notifications → Private recommendations**. A new private recommendation to that tester should then display an alert and open the Recommendations inbox when tapped.
+The simulator registered and removed a fictional device, opened Recommendations for the matching account after a notification tap, and kept a different account out of that inbox. On December 6 the owner registered a production APNs key restricted to the FilmPulse bundle ID. All three server settings were present after configuration. Vercel deployment `dpl_65b9UgQLFJJWWErjwETXusBWKz8d` reached Ready and served `getfilmpulse.vercel.app`. An aggregate check on December 6 found zero production device registrations. The owner confirmed delivery to the physical iPhone the following day. On build 5, a signed-in tester enables **Profile → Settings → Notifications → Private recommendations**. A new private recommendation to that tester should then display an alert and open the Recommendations inbox when tapped.
 
 App Store Connect retained build 5 on the version 1.0 submission draft after reload. The English (U.S.) App Privacy draft includes Device ID for app functionality, linked to the account, with tracking off. The label is awaiting publication.
 

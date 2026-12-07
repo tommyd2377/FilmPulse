@@ -343,6 +343,12 @@ struct FilmReaction: Codable, Identifiable {
     var id: String { person.handle }
 }
 
+struct EnlargedPoster {
+    let film: Film
+    let image: Image
+    let source: CGRect
+}
+
 struct Recommendation: Codable {
     let person: Person
     let rank: Int
@@ -370,6 +376,7 @@ struct PrivateRecommendation: Codable, Identifiable {
     let sender: Person
     let media: RecommendationMedia
     let createdAt: String
+    let note: String?
 }
 
 struct Session: Codable {
@@ -522,6 +529,7 @@ final class FilmStore: ObservableObject {
     @Published var recommendationDraft: RecommendationMedia?
     @Published var recommendationAfterAuth: RecommendationLaunch?
     @Published var filmAfterInbox: Int?
+    @Published var enlargedPoster: EnlargedPoster?
 
     private let storageKey = usesLocalFixtures ? "FilmPulse.localPreview.session" : "FilmPulse.session"
     private let baseURL: URL?
@@ -1188,6 +1196,21 @@ struct AppRoot: View {
     @State private var showingSettings = false
     @State private var showingBlock = false
     @State private var showingProfileReport = false
+    @State private var posterExpanded = false
+    @State private var posterClosing = false
+
+    private func closePoster() {
+        guard !posterClosing else { return }
+        posterClosing = true
+        withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.8)) {
+            posterExpanded = false
+        }
+        Task { @MainActor in
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(800)) }
+            store.enlargedPoster = nil
+            posterClosing = false
+        }
+    }
 
     private var title: String {
         if let destination = store.path.last {
@@ -1260,6 +1283,52 @@ struct AppRoot: View {
             BottomBar()
         }
         .filmSurface()
+        .blur(radius: posterExpanded ? 8 : 0)
+        .allowsHitTesting(store.enlargedPoster == nil)
+        .accessibilityHidden(store.enlargedPoster != nil)
+        .overlay {
+            if let poster = store.enlargedPoster {
+                GeometryReader { safeGeometry in
+                    GeometryReader { geometry in
+                        let root = geometry.frame(in: .global)
+                        let width = max(0, min(512, geometry.size.width - 32, (geometry.size.height - 32) / 1.5))
+                        let source = poster.source.offsetBy(dx: -root.minX, dy: -root.minY)
+                        ZStack(alignment: .topTrailing) {
+                            Color(red: 5 / 255, green: 9 / 255, blue: 24 / 255).opacity(0.58)
+                                .opacity(posterExpanded ? 1 : 0)
+                                .ignoresSafeArea()
+                                .onTapGesture { closePoster() }
+                            poster.image.resizable().scaledToFill()
+                                .frame(width: posterExpanded ? width : source.width, height: (posterExpanded ? width : source.width) * 1.5)
+                                .clipped().clipShape(RoundedRectangle(cornerRadius: 3))
+                                .position(posterExpanded ? CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2) : CGPoint(x: source.midX, y: source.midY))
+                                .contentShape(Rectangle())
+                                .onTapGesture { closePoster() }
+                                .accessibilityLabel("Enlarged poster for \(poster.film.title)")
+                            Button(action: closePoster) {
+                                Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(.white).padding(20)
+                            }
+                            .padding(.top, safeGeometry.safeAreaInsets.top)
+                            .opacity(posterExpanded ? 1 : 0)
+                            .accessibilityLabel("Close enlarged poster")
+                            .accessibilityIdentifier("film.poster.close")
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("film.poster.enlarged")
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) { closePoster() }
+                        .onAppear {
+                            posterExpanded = false
+                            DispatchQueue.main.async {
+                                guard store.enlargedPoster != nil, !posterClosing else { return }
+                                withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.8)) { posterExpanded = true }
+                            }
+                        }
+                    }
+                    .ignoresSafeArea()
+                }
+            }
+        }
         .preferredColorScheme(appearance == "dark" ? .dark : .light)
         .tint(filmLinkColor)
         .environment(\.filmTransitionNamespace, filmTransition)
@@ -1438,6 +1507,7 @@ struct BottomBar: View {
 struct Poster: View {
     let film: Film
     var width: CGFloat = 48
+    var onImageChange: ((Image?) -> Void)? = nil
     var body: some View {
         Group {
             if let poster = film.posterUrl, let url = URL(string: poster, relativeTo: socialBaseURL)?.absoluteURL, url.scheme != nil {
@@ -1447,16 +1517,16 @@ struct Poster: View {
                         ZStack {
                             filmPanel
                             FilmHeartbeat(size: min(width * 0.45, 35))
-                        }
+                        }.onAppear { onImageChange?(nil) }
                     case .success(let image):
-                        image.resizable().scaledToFill()
+                        image.resizable().scaledToFill().onAppear { onImageChange?(image) }
                     case .failure:
                         ZStack {
                             filmPanel
                             Image(systemName: "film")
                                 .font(.system(size: min(width * 0.35, 28)))
                                 .foregroundStyle(filmSecondary)
-                        }
+                        }.onAppear { onImageChange?(nil) }
                     @unknown default:
                         filmPanel
                     }
@@ -1465,7 +1535,7 @@ struct Poster: View {
                 ZStack {
                     Color.secondary.opacity(0.12)
                     Text(film.title).font(.system(size: 9)).multilineTextAlignment(.center).padding(3)
-                }
+                }.onAppear { onImageChange?(nil) }
             }
         }
         .frame(width: width, height: width * 1.5)
@@ -1914,7 +1984,7 @@ struct SearchScreen: View {
                     if people.isEmpty { Text("No people found.").foregroundStyle(filmSecondary).padding(24) }
                     else { LazyVStack(spacing: 0) { ForEach(people) { PersonRow(person: $0) } } }
                 } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(kind == "films" ? "Search by title" : "Search for someone by name or username.")
+                    Text(kind == "films" ? "Search by title" : "Search by name")
                         .foregroundStyle(filmSecondary).padding(24)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
@@ -1936,6 +2006,8 @@ struct FilmScreen: View {
     @State private var showPlot = false
     @State private var showWatchInfo = false
     @State private var creditRecommendation = false
+    @State private var posterFrame: CGRect = .zero
+    @State private var posterImage: Image?
 
     func load() async {
         do {
@@ -1957,7 +2029,34 @@ struct FilmScreen: View {
                 if let failure { ContentError(message: failure) { Task { await load() } } }
                 else if let film = response?.film {
                     VStack(spacing: 0) {
-                        Poster(film: film, width: 190).padding(.top, 20)
+                        Poster(film: film, width: 190, onImageChange: { posterImage = $0 })
+                            .background(GeometryReader { geometry in
+                                Color.clear.onAppear { posterFrame = geometry.frame(in: .global) }
+                                    .onChange(of: geometry.frame(in: .global)) { _, frame in posterFrame = frame }
+                            })
+                            .opacity(store.enlargedPoster == nil ? 1 : 0)
+                            .contentShape(Rectangle())
+                            .gesture(TapGesture(count: 2).exclusively(before: TapGesture(count: 1)).onEnded { result in
+                                guard let posterImage else { return }
+                                switch result {
+                                case .first:
+                                    if !store.actionInFlight("reaction", id: String(id)) { showReactions = true }
+                                case .second:
+                                    if posterFrame.width > 0 { store.enlargedPoster = EnlargedPoster(film: film, image: posterImage, source: posterFrame) }
+                                }
+                            })
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Poster for \(film.title)")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction {
+                                if let posterImage, posterFrame.width > 0 { store.enlargedPoster = EnlargedPoster(film: film, image: posterImage, source: posterFrame) }
+                            }
+                            .accessibilityAction(named: Text("Rate")) {
+                                if posterImage != nil && !store.actionInFlight("reaction", id: String(id)) { showReactions = true }
+                            }
+                            .accessibilityIdentifier("film.poster")
+                            .accessibilityHidden(posterImage == nil)
+                            .padding(.top, 20)
                         Text([film.year.map(String.init), film.director, film.runtime.map { "\($0) min" }]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(filmSecondary).padding(.vertical, 9)
@@ -2690,7 +2789,7 @@ struct RecommendationInboxScreen: View {
                         LazyVStack(spacing: 0) {
                             ForEach(recommendations) { recommendation in
                                 NavigationLink {
-                                    RecommendationDetail(media: recommendation.media, sender: recommendation.sender) {
+                                    RecommendationDetail(media: recommendation.media, sender: recommendation.sender, note: recommendation.note) {
                                         guard let id = recommendation.media.socialID else { return }
                                         store.filmAfterInbox = id
                                         dismiss()
@@ -2757,6 +2856,7 @@ struct RecommendationInboxScreen: View {
 struct RecommendationDetail: View {
     let media: RecommendationMedia
     let sender: Person
+    let note: String?
     let openFilm: () -> Void
 
     var body: some View {
@@ -2766,6 +2866,11 @@ struct RecommendationDetail: View {
             Text([media.mediaType == "tv" ? "TV" : "Film", media.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(filmSecondary)
             Text("Recommended by \(sender.name)").font(.subheadline)
+            if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("“\(note)”")
+                    .font(.subheadline).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("recommendation.detail.note")
+            }
             if media.socialID != nil {
                 Button(media.mediaType == "tv" ? "Open TV show" : "Open film", action: openFilm)
                     .buttonStyle(FilmPrimaryButtonStyle())
@@ -2794,6 +2899,7 @@ struct RecommendationComposer: View {
     @State private var sending = false
     @State private var sentMessage: String?
     @State private var sendFailure: String?
+    @State private var note = ""
 
     init(initialMedia: RecommendationMedia?) {
         self.initialMedia = initialMedia
@@ -2839,8 +2945,11 @@ struct RecommendationComposer: View {
         sending = true
         defer { sending = false }
         do {
-            let result = try await store.request(body: ["action": "sendRecommendation", "handle": recipient,
-                                                        "mediaType": selectedMedia.mediaType, "mediaId": selectedMedia.id])
+            var body: [String: Any] = ["action": "sendRecommendation", "handle": recipient,
+                                       "mediaType": selectedMedia.mediaType, "mediaId": selectedMedia.id]
+            let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedNote.isEmpty { body["note"] = trimmedNote }
+            let result = try await store.request(body: body)
             sentMessage = result.message ?? "Recommendation sent."
             sendFailure = nil
         } catch { sendFailure = error.localizedDescription }
@@ -2933,6 +3042,18 @@ struct RecommendationComposer: View {
                 } else {
                     recipientsSection
                     mediaSection
+                    Section("Add a note (optional)") {
+                        TextEditor(text: Binding(
+                            get: { note },
+                            set: { note = String(String.UnicodeScalarView($0.unicodeScalars.prefix(250))) }
+                        ))
+                        .frame(minHeight: 80)
+                        .accessibilityLabel("Recommendation note")
+                        .accessibilityIdentifier("recommendation.note")
+                        Text("\(note.unicodeScalars.count)/250")
+                            .font(.caption).foregroundStyle(filmSecondary)
+                            .accessibilityLabel("\(note.unicodeScalars.count) of 250 characters")
+                    }
                     if let sendFailure {
                         Section { Text(sendFailure).foregroundStyle(filmSecondary) }
                     }

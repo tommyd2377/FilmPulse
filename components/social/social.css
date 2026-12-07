@@ -81,6 +81,14 @@
 .social-search input { min-width:0; width:100%; height:43px; border:0; outline:none; background:transparent; color:var(--s-text); font-size:16px }
 .social-film-poster { display:flex; flex-direction:column; align-items:center; gap:7px; padding:24px 16px 14px }
 .social-large-poster { width:208px; height:312px; max-width:67vw; box-shadow:0 5px 16px #1113; border-radius:5px }
+.social-detail-poster-trigger { padding:0; border:0; background:transparent; cursor:zoom-in; touch-action:manipulation }
+.social-poster-viewer { position:fixed; inset:0; width:100%; height:100%; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; background:transparent; overflow:hidden; overscroll-behavior:contain; touch-action:pinch-zoom }
+.social-poster-viewer[open] { display:grid; place-items:center }
+.social-poster-viewer::backdrop { background:transparent }
+.social-poster-viewer-veil { position:absolute; inset:0; background:rgb(5 9 24 / .58); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); pointer-events:none }
+.social-poster-viewer-image { --poster-gutter:4rem; position:relative; width:min(32rem, calc(100% - var(--poster-gutter)), calc((100dvh - var(--poster-gutter)) * var(--poster-ratio, .666667))); padding:0; border:0; background:transparent; cursor:zoom-out; transform-origin:top left }
+.social-poster-viewer-image .social-poster { width:100%; height:auto; aspect-ratio:var(--poster-ratio, .666667); box-shadow:0 5px 16px #1113 }
+@media(max-width:760px) { .social-poster-viewer-image { --poster-gutter:2rem } }
 .social-film-poster p { margin:0; color:var(--s-muted); font-size:12px; text-align:center }
 .social-film-poster span { color:var(--s-green-dark); font-size:12px }
 .social-film-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:9px; padding:0 13px 18px }
@@ -203,6 +211,9 @@
 .social-recommend-compose .social-search { margin:0 }
 .social-recommend-compose label { font-size:13px; font-weight:700 }
 .social-recommend-compose select { width:100%; border:1px solid var(--s-line); border-radius:7px; padding:11px; background:var(--s-paper); color:var(--s-text); font:inherit }
+.social-recommend-compose textarea { width:100%; border:1px solid var(--s-line); border-radius:7px; padding:11px; background:var(--s-paper); color:var(--s-text); font:inherit; resize:vertical }
+.social-recommend-compose small { color:var(--s-muted); text-align:right }
+.social-recommend-note { white-space:pre-wrap; overflow-wrap:anywhere }
 .social-recommend-selection { padding:12px; border:1px solid var(--s-line); border-radius:8px }
 .social-recommend-selection button { border:0; padding:8px 0 0; background:none; color:var(--s-text); text-decoration:underline }
 

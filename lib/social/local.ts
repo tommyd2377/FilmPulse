@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { films, recommendationMedia, tvShows } from "./fixtures"
 import { recommendationTitle } from "./title-id"
-import { normalizeProfileBio, validateComment, validateProfileText } from "./moderation"
+import { normalizeProfileBio, normalizeRecommendationNote, validateComment, validateProfileText } from "./moderation"
 import { requireCurrentTerms, TERMS_DOCUMENTS, TERMS_ERROR, TERMS_VERSION, termsEnabled } from "./terms"
 import { SocialError, type FeedItem, type Person, type ReactionValue, type SocialResponse, type RecommendationMedia } from "./types"
 
@@ -11,7 +11,7 @@ const titles = [...films, ...tvShows]
 type Account = { email: string; handle: string; name: string; bio?: string; acceptedTermsVersion?: string; termsAcceptedAt?: string; lineup: number[]; following: string[]; blocked: string[]; reactions: Record<string, ReactionValue>; avatar?: { version: string; jpeg: string } }
 type StoredComment = { id: string; handle: string; filmId: number; text: string; createdAt: string; hidden?: boolean }
 type StoredEvent = { id: string; handle: string; filmId: number; kind: FeedItem["kind"]; value?: ReactionValue; text?: string; rank?: number; credit?: string; commentId?: string; createdAt: string }
-type StoredRecommendation = { id: string; sender: string; recipient: string; media: RecommendationMedia; createdAt: string; unread?: boolean }
+type StoredRecommendation = { id: string; sender: string; recipient: string; media: RecommendationMedia; createdAt: string; unread?: boolean; note?: string }
 type StoredPushDevice = { token: string; environment: "sandbox" | "production"; handle: string }
 type UsernameReservation = { handle: string; owner: string; expiresAt: string }
 type State = { usernameReservations?: UsernameReservation[]; pushDevices?: StoredPushDevice[]; profileReports?: { reporter: string; target: string; createdAt: string }[]; recommendations?: StoredRecommendation[]; accounts: Account[]; comments: StoredComment[]; events: StoredEvent[]; sessions: Record<string, string>; reports: { handle: string; commentId: string; createdAt: string; status?: "open" | "reviewed" | "resolved" }[] }
@@ -87,7 +87,7 @@ export async function localGet(params: URLSearchParams, token?: string | null): 
       const account = requiredAccount(viewer)
       if (termsEnabled() && account.acceptedTermsVersion !== TERMS_VERSION) throw new SocialError(TERMS_ERROR, 403)
       if (view === "recommendationRecipients") return { result: { people: state.accounts.filter(other => other.following.includes(account.handle) && active(state, account, other)).map(other => person(state, other)) } }
-      if (view === "recommendationInbox") return { result: { recommendations: visibleRecommendations(state, account).map(({ item, sender }) => ({ id: item.id, sender: person(state, sender), media: item.media, createdAt: item.createdAt })) } }
+      if (view === "recommendationInbox") return { result: { recommendations: visibleRecommendations(state, account).map(({ item, sender }) => ({ id: item.id, sender: person(state, sender), media: item.media, createdAt: item.createdAt, ...(item.note ? { note: item.note } : {}) })) } }
       const kind = params.get("kind")
       if (kind !== "movie" && kind !== "tv") throw new SocialError("Choose movies or TV.")
       const q = (params.get("q") || "").trim().toLowerCase().slice(0, 100)
@@ -213,6 +213,7 @@ export async function localPost(body: Record<string, unknown>, token?: string | 
     }
     if (termsEnabled() && account.acceptedTermsVersion !== TERMS_VERSION && action !== "deleteAccount") throw new SocialError(TERMS_ERROR, 403)
     if (action === "sendRecommendation") {
+      const note = Object.hasOwn(body, "note") ? normalizeRecommendationNote(body.note) : undefined
       const target = state.accounts.find(other => other.handle === String(body.handle || "").toLowerCase())
       if (!target || target === account || !active(state, account, target) || !target.following.includes(account.handle)) throw new SocialError("Recipient is unavailable.", 404)
       if (body.mediaType !== "movie" && body.mediaType !== "tv") throw new SocialError("Choose movies or TV.")
@@ -223,7 +224,7 @@ export async function localPost(body: Record<string, unknown>, token?: string | 
       const recommendations = state.recommendations ??= []
       if (recommendations.some(item => item.sender === account.handle && item.recipient === target.handle && item.media.id === media.id && item.media.mediaType === media.mediaType)) return { result: { message: "Already recommended." } }
       if (recommendations.filter(item => item.sender === account.handle && Date.parse(item.createdAt) > Date.now() - 86400000).length >= 100) throw new SocialError("Daily recommendation limit reached.", 429)
-      recommendations.unshift({ id: randomUUID(), sender: account.handle, recipient: target.handle, media, createdAt: new Date().toISOString(), unread: true })
+      recommendations.unshift({ id: randomUUID(), sender: account.handle, recipient: target.handle, media, createdAt: new Date().toISOString(), unread: true, ...(note ? { note } : {}) })
       return { result: { message: "Recommendation sent." }, changed: true }
     }
     if (action === "markRecommendationsRead") {

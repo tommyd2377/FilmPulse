@@ -2,7 +2,7 @@
 
 Prepared for iPhone, version 1.0, bundle ID `me.thomasdevito.filmpulse`. The current service and account verification status is recorded below. This folder contains local materials for the publisher.
 
-FilmPulse 1.0 (5) is in the FilmPulse Internal TestFlight group and attached to the version 1.0 App Store draft. The production service is configured for recommendation alerts. Delivery to a physical iPhone and fresh reviewer sign-in on build 5 still need testing. The owner verified profile-photo uploads on web and iPhone, then tested the terms checkbox and bio on build 4. Google sign-in is disabled in production. [Device and API results](testing.md)
+FilmPulse 1.0 (5) is in the FilmPulse Internal TestFlight group and attached to the version 1.0 App Store draft. The owner confirmed that a private recommendation triggered an alert on the physical iPhone. Fresh reviewer sign-in on build 5 still needs testing. The owner verified profile-photo uploads on web and iPhone, then tested the terms checkbox and bio on build 4. Google sign-in is disabled in production. [Device and API results](testing.md)
 
 ## Product page and review
 

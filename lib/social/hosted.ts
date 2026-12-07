@@ -4,7 +4,7 @@ import { SocialError, type Film, type SocialResponse } from "./types"
 import { appleTokenSubject, revokeAppleAccount } from "./apple"
 import { getCatalogFilm, listCatalogFilms, searchRecommendationMedia, getRecommendationMedia } from "./catalog"
 import { recommendationTitle, splitSocialTitleId } from "./title-id"
-import { normalizeProfileBio, validateComment, validateProfileText } from "./moderation"
+import { normalizeProfileBio, normalizeRecommendationNote, validateComment, validateProfileText } from "./moderation"
 import { requireCurrentTerms, TERMS_DOCUMENTS, TERMS_ERROR, TERMS_VERSION, termsEnabled } from "./terms"
 import { apnsConfigFromEnvironment, dispatchRecommendationPush } from "./recommendation-push"
 
@@ -262,12 +262,13 @@ export async function hostedPost(body: Record<string, unknown>, token?: string |
     }
   }
   if (action === "sendRecommendation") {
+    const note = Object.hasOwn(body, "note") ? normalizeRecommendationNote(body.note) : undefined
     if (body.mediaType !== "movie" && body.mediaType !== "tv") throw new SocialError("Choose movies or TV.")
     if (typeof body.mediaId !== "number") throw new SocialError("Title not found.", 404)
     const title = recommendationTitle(body.mediaType, body.mediaId)
     const media = await getRecommendationMedia(title.mediaType, title.tmdbId)
     const handle = String(body.handle || "")
-    const result = await recommendationRpc("send", user.id, { handle, media })
+    const result = await recommendationRpc("send", user.id, { handle, media, ...(note ? { note } : {}) })
     const config = apnsConfigFromEnvironment(process.env)
     if (config && result.message === "Recommendation sent.") {
       try {

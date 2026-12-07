@@ -29,7 +29,7 @@
       {
         "heading": "Private recommendations",
         "paragraphs": [
-          "When you recommend a movie or TV show privately, FilmPulse stores the title, sender, recipient and date. The recommendation appears in the recipient’s private inbox. FilmPulse also stores blocks and reports so it can restrict interactions and review abuse.",
+          "When you recommend a movie or TV show privately, FilmPulse stores the title, sender, recipient, date and any note you choose to include. Your recipient can read the note when they open the recommendation in their private inbox. FilmPulse also stores blocks and reports so it can restrict interactions and review abuse.",
           "If you turn on private recommendation notifications on your iPhone, FilmPulse associates an Apple Push Notification service device token with your account so Apple can deliver a generic alert. The notification includes your FilmPulse account identifier so the app can open the correct account’s inbox. You can turn these notifications off in FilmPulse Settings or control them in iPhone Settings. FilmPulse removes the device’s registration when you turn notifications off in FilmPulse, sign out, or delete your account."
         ]
       },

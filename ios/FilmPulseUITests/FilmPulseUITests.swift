@@ -85,6 +85,7 @@ final class FilmPulseUITests: XCTestCase {
         app.buttons["tab.search"].tap()
         let query = app.textFields["search.query"]
         XCTAssertTrue(query.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Search by title"].waitForExistence(timeout: 10))
         query.tap()
         query.typeText("Past Lives")
         XCTAssertTrue(element("film.666277", in: app).waitForExistence(timeout: 10))
@@ -92,8 +93,14 @@ final class FilmPulseUITests: XCTestCase {
         app.buttons["Users"].tap()
         query.tap()
         query.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Past Lives".count))
+        XCTAssertTrue(app.staticTexts["Search by name"].waitForExistence(timeout: 10))
+        XCTAssertEqual(query.placeholderValue, "Search users")
         query.typeText("Maya")
         let person = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Maya Chen")).firstMatch
+        XCTAssertTrue(person.waitForExistence(timeout: 10))
+        query.tap()
+        query.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Maya".count))
+        query.typeText("maya")
         XCTAssertTrue(person.waitForExistence(timeout: 10))
         person.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["profile.follow"].waitForExistence(timeout: 10))
@@ -174,6 +181,23 @@ final class FilmPulseUITests: XCTestCase {
         XCTAssertTrue((bio.value as? String ?? "").contains("Hi"))
         app.navigationBars.staticTexts["Edit profile"].tap()
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2))
+    }
+
+    func testPosterSingleTapOpensAndDoubleTapRates() {
+        let app = launch(open: "/social/film/155")
+        let poster = element("film.poster", in: app)
+        XCTAssertTrue(poster.waitForExistence(timeout: 20))
+        let center = poster.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.tap()
+        let close = app.buttons["film.poster.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["reaction.2"].exists)
+        close.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: close)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+        center.doubleTap()
+        XCTAssertTrue(app.buttons["reaction.2"].waitForExistence(timeout: 10))
+        XCTAssertFalse(close.exists)
     }
 
     func testFilmCanReturnToTheLineupWithAnEdgeSwipe() {
@@ -371,7 +395,24 @@ final class FilmPulseUITests: XCTestCase {
         let maya = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Maya Chen")).firstMatch
         XCTAssertTrue(maya.waitForExistence(timeout: 8))
         maya.tap()
+        let note = app.textViews["recommendation.note"]
+        if !note.isHittable { app.swipeUp() }
+        XCTAssertTrue(note.waitForExistence(timeout: 8))
+        note.tap()
+        UIPasteboard.general.string = String(repeating: "é", count: 249) + "🎬extra"
+        note.press(forDuration: 1)
+        let paste = app.menuItems["Paste"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.tap()
+        let alert = app.alerts.firstMatch
+        if alert.waitForExistence(timeout: 2), alert.buttons["Allow Paste"].exists {
+            alert.buttons["Allow Paste"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["250 of 250 characters"].waitForExistence(timeout: 8))
+        XCTAssertEqual(note.value as? String, String(repeating: "é", count: 249) + "🎬")
+        app.navigationBars.staticTexts["Recommend"].tap()
         let send = app.buttons["recommendation.send"]
+        if !send.isHittable { app.swipeUp() }
         XCTAssertTrue(send.waitForExistence(timeout: 8))
         send.tap()
         XCTAssertTrue(app.staticTexts["Recommendation sent."].waitForExistence(timeout: 10))

@@ -10,7 +10,7 @@ Working answers for the account holder, based on the native client, social servi
 | Contacts | The social graph people create by following FilmPulse profiles. The app does not import the iPhone address book. | Yes | App functionality, product personalization |
 | Other User Content | Optional public profile bios, public Lineups, comments and film selections. Bios are used for profile display. | Yes | App functionality, product personalization |
 | Photos or Videos | An optional photo selected by the user and displayed on their public profile | Yes | App functionality |
-| Emails or Text Messages | Private recommendations that include the title, sender and recipient | Yes | App functionality |
+| Emails or Text Messages | Private recommendations, including the title, sender, recipient and optional note | Yes | App functionality |
 | Product Interaction | Saved reactions and Lineup changes used for activity, shared picks, and Friends’ Picks | Yes | App functionality, product personalization |
 | Customer Support | Reports tied to a signed-in user and related support correspondence | Yes | App functionality |
 | Search History | Film and TV searches go through the service to TMDB. Results are cached by query and account holders can search while signed in. | Yes, conservative pending review of provider logs | App functionality |

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTheme } from "next-themes"
 import { flushSync } from "react-dom"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
@@ -13,14 +13,14 @@ import "./social.css"
 type Film = { id: number; title: string; year: number | null; posterUrl: string | null; overview?: string; director?: string; runtime?: number; trailerUrl?: string; watchUrl?: string; recommendedBy?: Person[] }
 type Person = { handle: string; name: string; bio?: string | null; avatarUrl?: string | null; followers?: number; following?: number; topFilmTitle?: string | null }
 type Media = { id: number; mediaType: "movie" | "tv"; title: string; year?: number | null; posterUrl?: string | null }
-type Recommendation = { id: string; sender: Person; media: Media; createdAt: string }
+type Recommendation = { id: string; sender: Person; media: Media; createdAt: string; note?: string | null }
 type Reaction = { person: Person; value: number }
 type Comment = { id: string; person: Person; text: string; createdAt: string }
 type FeedItem = { id: string; kind: "lineup" | "reaction" | "comment"; person: Person; film: Film; value?: number; text?: string; rank?: number; createdAt: string; credit?: Person }
 type Envelope = { accountRestricted?: boolean; accountDeletionMethod?: "apple" | "google" | "email" | null; localDemo?: boolean; recommendations?: Recommendation[]; unreadRecommendationCount?: number; media?: Media[]; viewer?: Person | null; profile?: Person; film?: Film; recommendation?: { person: Person; rank: number }; films?: Film[]; people?: Person[]; feed?: FeedItem[]; comments?: Comment[]; reactions?: Reaction[]; lineup?: Film[]; following?: boolean; shared?: Film[]; likes?: Film[]; dislikes?: Film[]; needsProfile?: boolean; needsTerms?: boolean; termsVersion?: string; termsDocument?: InformationDocument | null; privacyDocument?: InformationDocument | null; ownReaction?: number | null; inLineup?: boolean; nextCursor?: string | null; message?: string; error?: string }
 type View = "welcome" | "home" | "popular" | "search" | "profile" | "film" | "comments" | "edit" | "settings" | "editProfile" | "privacy" | "support" | "terms" | "people" | "recommendations"
 type Location = { view: View; handle?: string; filmId?: number; credit?: string; kind?: "followers" | "following" }
-type Modal = "auth" | "terms" | "rate" | "replace" | "filmOptions" | "personOptions" | "delete" | "recommend" | "changeUsername"
+type Modal = "auth" | "terms" | "rate" | "replace" | "filmOptions" | "personOptions" | "delete" | "recommend" | "recommendDetail" | "changeUsername"
 type Pending = { action: string; [key: string]: unknown }
 
 const labels: Record<number, string> = { 2: "Two thumbs up", 1: "Thumbs up", [-1]: "Thumbs down", [-2]: "Two thumbs down" }
@@ -74,17 +74,128 @@ function safeWebUrl(value?: string | null): string | undefined {
 function Heartbeat({ label, compact = false }: { label: string; compact?: boolean }) {
   return <span className={compact ? "social-heartbeat compact" : "social-heartbeat"} role="status" aria-label={label}><img src="/filmpulse-icon.svg" alt="" /><span className="social-sr-only">{label}</span></span>
 }
-function Poster({ film, className = "" }: { film: Film; className?: string }) {
+function Poster({ film, className = "", onAvailabilityChange }: { film: Film; className?: string; onAvailabilityChange?: (available: boolean) => void }) {
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const posterUrl = safeWebUrl(film.posterUrl)
   const failed = !posterUrl || failedUrl === posterUrl
   const pending = !!posterUrl && !failed && loadedUrl !== posterUrl
+  useEffect(() => {
+    onAvailabilityChange?.(!!posterUrl && !failed && !pending)
+  }, [posterUrl, failed, pending, onAvailabilityChange])
   return <span className={`social-poster ${className}${failed ? " social-poster-placeholder" : ""}`}>
     {!failed && <img className={pending ? "social-poster-image pending" : "social-poster-image"} src={posterUrl} alt="" onLoad={() => setLoadedUrl(posterUrl)} onError={() => setFailedUrl(posterUrl)} />}
     {pending && <Heartbeat compact label={`Loading poster for ${film.title}`} />}
     {failed && <><Clapperboard size={22} /><span>{film.title}</span></>}
   </span>
+}
+
+function DetailPoster({ film, onRate }: { film: Film; onRate: (trigger: HTMLButtonElement | null) => void }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const enlarged = useRef<HTMLButtonElement>(null)
+  const veil = useRef<HTMLDivElement>(null)
+  const singleTap = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const close = useRef<() => void>(() => {})
+  const [open, setOpen] = useState(false)
+  const [posterAvailable, setPosterAvailable] = useState(false)
+
+  useEffect(() => () => {
+    if (singleTap.current) clearTimeout(singleTap.current)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open || !trigger.current || !dialog.current || !enlarged.current || !veil.current) return
+    const source = trigger.current
+    const viewer = dialog.current
+    const image = enlarged.current
+    const backdrop = veil.current
+    const previousOverflow = document.documentElement.style.overflow
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    let imageMotion: Animation | null = null
+    let backdropMotion: Animation | null = null
+    let closing = false
+
+    const stop = () => {
+      if (imageMotion) { imageMotion.onfinish = null; imageMotion.cancel(); imageMotion = null }
+      if (backdropMotion) { backdropMotion.cancel(); backdropMotion = null }
+    }
+    const thumbnailTransform = () => {
+      const origin = source.getBoundingClientRect()
+      const target = image.getBoundingClientRect()
+      return `translate(${origin.left - target.left}px, ${origin.top - target.top}px) scale(${origin.width / target.width}, ${origin.height / target.height})`
+    }
+    const animate = (from: string, to: string, fromOpacity: number, toOpacity: number, finish: () => void) => {
+      const timing = { duration: 800, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "both" as const }
+      imageMotion = image.animate([{ transform: from }, { transform: to }], timing)
+      backdropMotion = backdrop.animate([{ opacity: fromOpacity }, { opacity: toOpacity }], timing)
+      imageMotion.onfinish = finish
+    }
+    const finishClose = () => {
+      stop()
+      source.style.visibility = ""
+      if (viewer.open) viewer.close()
+      document.documentElement.style.overflow = previousOverflow
+      setOpen(false)
+      source.focus({ preventScroll: true })
+    }
+
+    const originalImage = source.querySelector("img")
+    if (originalImage?.naturalWidth && originalImage.naturalHeight) {
+      image.style.setProperty("--poster-ratio", String(originalImage.naturalWidth / originalImage.naturalHeight))
+    }
+    document.documentElement.style.overflow = "hidden"
+    viewer.showModal()
+    source.style.visibility = "hidden"
+    image.focus({ preventScroll: true })
+    if (!reducedMotion) animate(thumbnailTransform(), "none", 0, 1, stop)
+    close.current = () => {
+      if (closing) return
+      closing = true
+      if (reducedMotion) { finishClose(); return }
+      const from = getComputedStyle(image).transform
+      const opacity = Number(getComputedStyle(backdrop).opacity)
+      stop()
+      animate(from, thumbnailTransform(), opacity, 0, finishClose)
+    }
+    const onResize = () => { if (closing) finishClose(); else stop() }
+    window.addEventListener("resize", onResize)
+    return () => {
+      window.removeEventListener("resize", onResize)
+      stop()
+      source.style.visibility = ""
+      document.documentElement.style.overflow = previousOverflow
+      if (viewer.open) viewer.close()
+      close.current = () => {}
+    }
+  }, [open])
+
+  const activate = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0) {
+      if (singleTap.current) { clearTimeout(singleTap.current); singleTap.current = null }
+      setOpen(true)
+      return
+    }
+    if (singleTap.current) {
+      clearTimeout(singleTap.current)
+      singleTap.current = null
+      onRate(trigger.current)
+      return
+    }
+    singleTap.current = setTimeout(() => { singleTap.current = null; setOpen(true) }, 350)
+  }
+
+  return <>
+    <button ref={trigger} type="button" className="social-detail-poster-trigger" onClick={activate} disabled={!posterAvailable} aria-label={`Enlarge poster for ${film.title}`}>
+      <Poster film={film} className="social-large-poster" onAvailabilityChange={setPosterAvailable} />
+    </button>
+    <dialog ref={dialog} className="social-poster-viewer" aria-label={`Poster for ${film.title}`} onCancel={event => { event.preventDefault(); close.current() }} onClick={event => { if (event.target === event.currentTarget) close.current() }}>
+      <div ref={veil} className="social-poster-viewer-veil" />
+      <button ref={enlarged} type="button" className="social-poster-viewer-image" aria-label="Close enlarged poster" onClick={() => close.current()}>
+        <Poster film={film} />
+      </button>
+    </dialog>
+  </>
 }
 function Avatar({ person }: { person: Person }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
@@ -190,6 +301,7 @@ function RecommendationComposer({ initialMedia, onSent }: { initialMedia: Media 
   const [results, setResults] = useState<Media[]>([])
   const [recipients, setRecipients] = useState<Person[]>([])
   const [recipient, setRecipient] = useState("")
+  const [note, setNote] = useState("")
   const [recipientsLoading, setRecipientsLoading] = useState(true)
   const [searching, setSearching] = useState(false)
   const [sending, setSending] = useState(false)
@@ -213,7 +325,8 @@ function RecommendationComposer({ initialMedia, onSent }: { initialMedia: Media 
     event.preventDefault()
     if (busy.current || !media || !recipient) return
     busy.current = true; setSending(true); setError("")
-    try { await postData({ action: "sendRecommendation", handle: recipient, mediaType: media.mediaType, mediaId: media.id }); onSent() }
+    const trimmedNote = note.trim()
+    try { await postData({ action: "sendRecommendation", handle: recipient, mediaType: media.mediaType, mediaId: media.id, ...(trimmedNote ? { note: trimmedNote } : {}) }); onSent() }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not send the recommendation.") }
     finally { busy.current = false; setSending(false) }
   }
@@ -223,6 +336,9 @@ function RecommendationComposer({ initialMedia, onSent }: { initialMedia: Media 
     <label htmlFor="social-recommend-recipient">Send to a follower</label>
     {recipientsLoading ? <Heartbeat compact label="Loading followers" /> : <select id="social-recommend-recipient" value={recipient} onChange={event => setRecipient(event.target.value)} required><option value="">Choose a follower</option>{recipients.map(person => <option key={person.handle} value={person.handle}>{person.name} (@{person.handle})</option>)}</select>}
     {!recipientsLoading && !recipients.length && <p>When someone follows you, you can recommend a title to them here.</p>}
+    <label htmlFor="social-recommend-note">Note (optional)</label>
+    <textarea id="social-recommend-note" rows={3} value={note} onChange={event => setNote(Array.from(event.target.value.replace(/\r\n?/g, "\n")).slice(0, 250).join(""))} aria-describedby="social-recommend-note-count" />
+    <small id="social-recommend-note-count">{Array.from(note).length} / 250</small>
     {error && <p role="alert" className="social-auth-error">{error}</p>}
     <button className="social-button primary" disabled={!media || !recipient || sending}>{sending ? <Heartbeat compact label="Sending recommendation" /> : "Send recommendation"}</button>
   </form>
@@ -282,6 +398,8 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
   const [profileError, setProfileError] = useState("")
   const [photoUploading, setPhotoUploading] = useState(false)
   const [recommendedMedia, setRecommendedMedia] = useState<Media | null>(null)
+  const [recommendationDetail, setRecommendationDetail] = useState<{ item: Recommendation; recipient: string } | null>(null)
+  const [recommendationDataOwner, setRecommendationDataOwner] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [authError, setAuthError] = useState("")
   const renamedHandles = useRef(new Map<string, string>())
@@ -289,6 +407,8 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
   const transitionSequence = useRef(0)
   const historyIndex = useRef(0)
   const busy = useRef(false)
+  const rateTrigger = useRef<HTMLElement | null>(null)
+  const rateChoice = useRef<HTMLButtonElement>(null)
   const firstLoad = useRef(true)
   const olderRequest = useRef<AbortController | null>(null)
   const pendingRecommendationRead = useRef<{ result: Envelope; handle: string } | null>(null)
@@ -323,6 +443,7 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
   }, [])
   const navigate = useCallback((next: Location, replace = false) => {
     const direction = navItems.some(tab => tab === next.view) && !(next.view === "profile" && next.handle && next.handle !== viewer?.handle) ? "tab" : "forward"
+    setRecommendationDetail(null)
     animateRoute(() => {
       setLocation(next)
       setProfileTab("lineup")
@@ -465,8 +586,10 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
       setLoading(true)
       setError("")
       getData(params, controller.signal).then(result => {
+        if (controller.signal.aborted) return
         if (view === "recommendationInbox" && viewer?.handle) {
           pendingRecommendationRead.current = { result, handle: viewer.handle }
+          setRecommendationDataOwner(viewer.handle)
         }
         setData(result)
         if (result.viewer !== undefined) setViewer(result.viewer)
@@ -508,6 +631,20 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
     const timer = window.setTimeout(() => setRetainedModal(null), Number.isFinite(duration) ? duration : 800)
     return () => window.clearTimeout(timer)
   }, [modal, retainedModal])
+  useEffect(() => {
+    setRecommendationDetail(null)
+    setModal(current => current === "recommendDetail" ? null : current)
+  }, [viewer?.handle])
+  useLayoutEffect(() => {
+    if (modal === "rate") {
+      rateChoice.current?.focus({ preventScroll: true })
+      return
+    }
+    if (!modal && rateTrigger.current) {
+      rateTrigger.current.focus({ preventScroll: true })
+      rateTrigger.current = null
+    }
+  }, [modal])
   useEffect(() => {
     if (modal !== "delete") return
     const controller = new AbortController()
@@ -831,6 +968,22 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
     setRecommendedMedia(media); setModal("recommend")
   }
   const openFilm = (film: Film, credit?: string) => navigate({ view: "film", filmId: film.id, credit })
+  const openRating = (trigger: HTMLElement | null) => {
+    if (working) return
+    rateTrigger.current = trigger
+    setGiveCredit(false)
+    setModal("rate")
+  }
+  const openPrivateRecommendation = (item: Recommendation) => {
+    if (!viewer || recommendationDataOwner !== viewer.handle) return
+    if (item.note?.trim()) {
+      setRecommendationDetail({ item, recipient: viewer.handle })
+      setModal("recommendDetail")
+      return
+    }
+    const id = socialTitleId(item.media.mediaType, item.media.id)
+    if (id) openFilm({ ...item.media, id, year: item.media.year ?? null, posterUrl: item.media.posterUrl ?? null })
+  }
   const openPerson = (person: Person) => navigate({ view: "profile", handle: person.handle })
   const ownProfile = location.view === "profile" && !!viewer && (location.handle || viewer.handle) === viewer.handle
   const activeTab = ["home", "popular", "search"].includes(location.view) ? location.view : ["profile", "edit", "settings", "editProfile", "privacy", "support", "terms", "people", "recommendations"].includes(location.view) ? "profile" : ""
@@ -844,6 +997,8 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
     <span>I confirm I’m at least 13, agree to the FilmPulse <button type="button" disabled={!termsDocument} onClick={() => setAuthDocument("terms")}>Terms of Use</button> and acknowledge the <button type="button" disabled={!privacyDocument} onClick={() => setAuthDocument("privacy")}>Privacy Policy</button>.</span>
   </div>
   const displayedModal = modal || retainedModal
+  const visibleRecommendationDetail = viewer && recommendationDetail?.recipient === viewer.handle ? recommendationDetail.item : null
+  const inboxRecommendations = viewer && recommendationDataOwner === viewer.handle ? data.recommendations || [] : []
   const profileBioLength = Array.from(profileBio).length
   const routeKey = [location.view, location.handle, location.filmId, location.kind].join(":")
   return <div className="social-shell">
@@ -862,14 +1017,14 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
         {loading && location.view !== "search" && <Heartbeat label="Loading FilmPulse" />}
         {!loading && !error && location.view === "home" && <>{feed(data.feed || [])}{data.nextCursor && <div className="social-load-older">{olderError && <p role="alert">{olderError}</p>}<button className="social-button outline" disabled={loadingOlder} onClick={() => void loadOlderActivity()}>{loadingOlder ? <Heartbeat compact label="Loading older activity" /> : olderError ? "Try again" : "Load older activity"}</button></div>}</>}
         {!loading && !error && location.view === "popular" && <><div className="social-segment" aria-label="Popular films">{([["top", "Top 25"], ["theaters", "Theaters"], ["friends", "Friends’ Picks"]] as const).map(([key, name]) => <button key={key} onClick={() => setPopularKind(key)} aria-pressed={popularKind === key}>{name}</button>)}</div>{(data.films || []).length ? (data.films || []).map((film, index) => filmRow(film, popularKind === "top" ? index + 1 : undefined)) : <div className="social-empty">{popularKind === "friends" ? viewer ? "Films your friends love will appear here." : <><p>Sign in to see films your friends love.</p><button onClick={() => { setPending(null); setAuthStep(needsProfile ? "profile" : "email"); setModal("auth") }}>Sign in</button></> : "No films to show right now."}</div>}<p className="social-attribution">Film data provided by TMDB.</p></>}
-        {!error && location.view === "search" && <><div className="social-segment" aria-label="Search category"><button aria-pressed={searchKind === "films"} onClick={() => { if (searchKind !== "films") { setLoading(true); setSearchKind("films") } }}>Films</button><button aria-pressed={searchKind === "users"} onClick={() => { if (searchKind !== "users") { setLoading(true); setSearchKind("users") } }}>Users</button></div><label className="social-search"><Search size={20} /><input value={query} onChange={event => { setLoading(true); setQuery(event.target.value) }} placeholder={searchKind === "films" ? "Search" : "Search users"} aria-label={searchKind === "films" ? "Search" : "Search users"} type="search" /></label>{loading && <Heartbeat label="Searching" />}{!loading && (query.trim() ? searchKind === "films" ? (data.films || []).map(film => filmRow(film)) : (data.people || []).map(personRow) : <p className="social-empty">Search {searchKind === "films" ? "by title." : "for someone by name or username."}</p>)}{!loading && query.trim() && !(searchKind === "films" ? data.films?.length : data.people?.length) && <p className="social-empty">No results found.</p>}</>}
+        {!error && location.view === "search" && <><div className="social-segment" aria-label="Search category"><button aria-pressed={searchKind === "films"} onClick={() => { if (searchKind !== "films") { setLoading(true); setSearchKind("films") } }}>Films</button><button aria-pressed={searchKind === "users"} onClick={() => { if (searchKind !== "users") { setLoading(true); setSearchKind("users") } }}>Users</button></div><label className="social-search"><Search size={20} /><input value={query} onChange={event => { setLoading(true); setQuery(event.target.value) }} placeholder={searchKind === "films" ? "Search" : "Search users"} aria-label={searchKind === "films" ? "Search" : "Search users"} type="search" /></label>{loading && <Heartbeat label="Searching" />}{!loading && (query.trim() ? searchKind === "films" ? (data.films || []).map(film => filmRow(film)) : (data.people || []).map(personRow) : <p className="social-empty">{searchKind === "films" ? "Search by title." : "Search by name"}</p>)}{!loading && query.trim() && !(searchKind === "films" ? data.films?.length : data.people?.length) && <p className="social-empty">No results found.</p>}</>}
         {!loading && !error && location.view === "profile" && !viewer && !location.handle && <div className="social-empty"><p>Sign in to build your Lineup and share your favorite films.</p><button onClick={() => { setPending(null); setAuthStep(needsProfile ? "profile" : "email"); setModal("auth") }}>Sign in</button></div>}
         {!loading && !error && location.view === "profile" && data.profile && <><div className="social-profile"><Avatar person={data.profile} /><div className="social-profile-details"><strong>{data.profile.name}</strong><span>@{data.profile.handle}</span><div className="social-counts"><button onClick={() => openPeople("followers")}><Users size={15} /> {data.profile.followers ?? 0} {(data.profile.followers ?? 0) === 1 ? "follower" : "followers"}</button><button onClick={() => openPeople("following")}>{data.profile.following ?? 0} following</button></div></div><div className="social-profile-actions">{ownProfile ? <button className="social-button outline social-edit-lineup" onClick={() => navigate({ view: "edit", handle: data.profile?.handle })}>Edit Lineup</button> : <button className="social-button outline social-follow" disabled={working} onClick={() => requestAction({ action: "follow", handle: data.profile!.handle, value: !data.following })}>{working ? <Heartbeat compact label="Updating follow" /> : data.following ? "Following" : "Follow"}</button>}<button className="social-icon-button dark-icon" aria-label="Share Lineup" onClick={() => void share(`/social/lineup/${encodeURIComponent(data.profile!.handle)}`)}><Share2 size={19} /></button></div></div>{data.profile.bio?.trim() && <ProfileBio text={data.profile.bio} />}{ownProfile && <button className="social-setting social-recommend-inbox" onClick={() => navigate({ view: "recommendations" })}><span className="social-recommend-label">Private recommendations {(data.unreadRecommendationCount ?? 0) > 0 && <span className="social-unread-count" aria-label={`${data.unreadRecommendationCount} unread recommendations`}>{data.unreadRecommendationCount}</span>}</span><ChevronRight size={18} /></button>}{!ownProfile && !!data.shared?.length && <div className="social-shared">You both chose {data.shared.map(film => film.title).join(", ")}.</div>}<div className="social-segment" aria-label="Profile sections"><button aria-pressed={profileTab === "lineup"} onClick={() => chooseProfileTab("lineup")}>Lineup</button><button aria-label="Thumbs up films" aria-pressed={profileTab === "likes"} onClick={() => chooseProfileTab("likes")}><ThumbsUp size={19} /></button><button aria-label="Thumbs down films" aria-pressed={profileTab === "dislikes"} onClick={() => chooseProfileTab("dislikes")}><ThumbsDown size={19} /></button><button aria-pressed={profileTab === "activity"} onClick={() => chooseProfileTab("activity")}>Activity</button></div><div className="social-section-title"><strong>{profileTab === "lineup" ? "Top 10 favorites" : profileTab === "likes" ? "Thumbs up" : profileTab === "dislikes" ? "Thumbs down" : "Activity"}</strong>{profileTab === "lineup" && <span>{(data.lineup || []).length} of 10</span>}</div>{profileTab === "lineup" ? (data.lineup || []).map((film, index) => filmRow(film, index + 1, data.profile?.handle)) : profileTab === "activity" ? feed(data.feed || []) : (profileTab === "likes" ? data.likes || [] : data.dislikes || []).length ? (profileTab === "likes" ? data.likes || [] : data.dislikes || []).map(film => filmRow(film)) : <p className="social-empty">No films here yet.</p>}</>}
         {!loading && !error && location.view === "people" && <><div className="social-segment" aria-label="People lists"><button aria-pressed={location.kind === "followers"} onClick={() => navigate({ ...location, kind: "followers" })}>Followers</button><button aria-pressed={location.kind === "following"} onClick={() => navigate({ ...location, kind: "following" })}>Following</button></div>{(data.people || []).length ? (data.people || []).map(personRow) : <p className="social-empty">No people here yet.</p>}</>}
-        {!loading && !error && location.view === "film" && data.film && <><div className="social-film-poster"><Poster film={data.film} className="social-large-poster" /><p>{[data.film.year, data.film.director, data.film.runtime && `${data.film.runtime} min`].filter(Boolean).join(" · ")}</p>{data.recommendation && <button className="social-recommender" onClick={() => openPerson(data.recommendation!.person)}>{data.recommendation.person.name}’s #{data.recommendation.rank} favorite</button>}</div><div className="social-film-actions"><button className="social-pill add" disabled={working} onClick={() => void prepareAdd()}>{working ? <Heartbeat compact label="Loading Lineup" /> : data.inLineup ? "Added" : "Add"}</button><button className="social-pill recommend" onClick={() => { const title = splitSocialTitleId(data.film!.id); if (title) startRecommendation({ id: title.tmdbId, mediaType: title.mediaType, title: data.film!.title, year: data.film!.year, posterUrl: data.film!.posterUrl }) }}>Recommend privately</button><button className="social-pill rate" aria-label="Your reaction" disabled={working} onClick={() => { setGiveCredit(false); setModal("rate") }}>{Math.abs(data.ownReaction ?? 0) === 2 && <DoubleThumbs down={data.ownReaction === -2} />}{data.ownReaction ? labels[data.ownReaction] : "Rate"}</button>{safeWebUrl(data.film.trailerUrl) && <a className="social-pill trailer" href={safeWebUrl(data.film.trailerUrl)} target="_blank" rel="noreferrer">Trailer</a>}{safeWebUrl(data.film.watchUrl) && <a className="social-pill watch" href={safeWebUrl(data.film.watchUrl)} target="_blank" rel="noreferrer">Watch</a>}</div>{!!data.reactions?.length && <div className="social-friend-reactions"><strong>Reactions</strong>{data.reactions.map((reaction, index) => <button key={`${reaction.person.handle}-${index}`} onClick={() => openPerson(reaction.person)}>{reaction.person.name} · {labels[reaction.value]}</button>)}</div>}<details className="social-disclosure"><summary>Plot <ChevronDown size={18} /></summary><p>{data.film.overview || "No plot available yet."}</p></details><button className="social-disclosure social-comment-link" onClick={() => navigate({ ...location, view: "comments" })}>Comment Board <span>{data.comments?.length ? `(${data.comments.length})` : ""}</span><ChevronRight size={18} /></button><p className="social-attribution">Film data provided by TMDB.</p></>}
+        {!loading && !error && location.view === "film" && data.film && <><div className="social-film-poster"><DetailPoster key={`${data.film.id}:${data.film.posterUrl}:${data.film.title}`} film={data.film} onRate={openRating} /><p>{[data.film.year, data.film.director, data.film.runtime && `${data.film.runtime} min`].filter(Boolean).join(" · ")}</p>{data.recommendation && <button className="social-recommender" onClick={() => openPerson(data.recommendation!.person)}>{data.recommendation.person.name}’s #{data.recommendation.rank} favorite</button>}</div><div className="social-film-actions"><button className="social-pill add" disabled={working} onClick={() => void prepareAdd()}>{working ? <Heartbeat compact label="Loading Lineup" /> : data.inLineup ? "Added" : "Add"}</button><button className="social-pill recommend" onClick={() => { const title = splitSocialTitleId(data.film!.id); if (title) startRecommendation({ id: title.tmdbId, mediaType: title.mediaType, title: data.film!.title, year: data.film!.year, posterUrl: data.film!.posterUrl }) }}>Recommend privately</button><button className="social-pill rate" aria-label="Your reaction" disabled={working} onClick={event => openRating(event.currentTarget)}>{Math.abs(data.ownReaction ?? 0) === 2 && <DoubleThumbs down={data.ownReaction === -2} />}{data.ownReaction ? labels[data.ownReaction] : "Rate"}</button>{safeWebUrl(data.film.trailerUrl) && <a className="social-pill trailer" href={safeWebUrl(data.film.trailerUrl)} target="_blank" rel="noreferrer">Trailer</a>}{safeWebUrl(data.film.watchUrl) && <a className="social-pill watch" href={safeWebUrl(data.film.watchUrl)} target="_blank" rel="noreferrer">Watch</a>}</div>{!!data.reactions?.length && <div className="social-friend-reactions"><strong>Reactions</strong>{data.reactions.map((reaction, index) => <button key={`${reaction.person.handle}-${index}`} onClick={() => openPerson(reaction.person)}>{reaction.person.name} · {labels[reaction.value]}</button>)}</div>}<details className="social-disclosure"><summary>Plot <ChevronDown size={18} /></summary><p>{data.film.overview || "No plot available yet."}</p></details><button className="social-disclosure social-comment-link" onClick={() => navigate({ ...location, view: "comments" })}>Comment Board <span>{data.comments?.length ? `(${data.comments.length})` : ""}</span><ChevronRight size={18} /></button><p className="social-attribution">Film data provided by TMDB.</p></>}
         {!loading && !error && location.view === "comments" && data.film && <><div className="social-section-title"><strong>{data.film.title}</strong><span>{data.comments?.length || 0} comments</span></div>{(data.comments || []).map(item => <article className="social-comment" key={item.id}><button aria-label={`Open ${item.person.name} profile`} onClick={() => openPerson(item.person)}><Avatar person={item.person} /></button><div><strong>{item.person.name}</strong><small>{elapsed(item.createdAt)}</small><p>{item.text}</p></div><button aria-label={`Report comment by ${item.person.name}`} className="social-icon-button dark-icon" disabled={working} onClick={() => requestAction({ action: "report", commentId: item.id })}><MoreHorizontal size={19} /></button></article>)}<form className="social-compose" onSubmit={event => { event.preventDefault(); const text = comment.trim(); if (!text) return; void requestAction({ action: "comment", filmId: data.film!.id, text }).then(saved => { if (saved) setComment(current => current.trim() === text ? "" : current) }) }}><label htmlFor="social-comment">Add a comment</label><textarea id="social-comment" value={comment} onChange={event => setComment(event.target.value)} maxLength={1000} placeholder="What did you think?" required /><button className="social-button primary" disabled={working}>{working ? <Heartbeat compact label="Posting comment" /> : "Post comment"}</button></form></>}
         {!loading && !error && location.view === "edit" && <><p className="social-note">Choose and rank up to ten favorite films.</p>{lineup.map((film, index) => <div className="social-edit-row" key={film.id}><span>{index + 1}</span><Poster film={film} /><strong>{film.title}</strong><button aria-label={`Move ${film.title} up`} disabled={index === 0} onClick={() => setLineup(items => { const next = [...items]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next })}><ChevronUp /></button><button aria-label={`Move ${film.title} down`} disabled={index === lineup.length - 1} onClick={() => setLineup(items => { const next = [...items]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next })}><ChevronDown /></button><button aria-label={`Remove ${film.title}`} onClick={() => setLineup(items => items.filter(item => item.id !== film.id))}><X /></button></div>)}<div className="social-edit-actions"><button className="social-button outline" onClick={() => { setEditingLineup(true); setSearchKind("films"); navigate({ view: "search" }) }}>Find a film</button><button className="social-button primary" disabled={working} onClick={() => void perform({ action: "lineup", filmIds: lineup.map(film => film.id) }, "Lineup saved").then(ok => { if (ok) { setEditingLineup(false); navigate({ view: "profile", handle: viewer?.handle }) } })}>{working ? <Heartbeat compact label="Saving Lineup" /> : "Save Lineup"}</button></div></>}
-        {!loading && !error && location.view === "recommendations" && <>{viewer ? <><div className="social-section-title"><strong>Only you can see these recommendations.</strong><button className="social-button primary" onClick={() => startRecommendation()}>Recommend a title</button></div>{(data.recommendations || []).length ? (data.recommendations || []).map(item => <article className="social-recommendation" key={item.id}><div><strong>{item.sender.name}</strong> recommended <strong>{item.media.title}</strong><small>{elapsed(item.createdAt)} · {item.media.mediaType === "tv" ? "TV" : "Film"}</small></div><button className="social-button outline" onClick={() => { const id = socialTitleId(item.media.mediaType, item.media.id); if (id) openFilm({ ...item.media, id, year: item.media.year ?? null, posterUrl: item.media.posterUrl ?? null }) }}>{item.media.mediaType === "tv" ? "View TV show" : "View film"}</button></article>) : <p className="social-empty">Recommendations sent privately to you will appear here.</p>}</> : <div className="social-empty"><p>Sign in to view your private recommendations.</p><button onClick={() => { setPending({ action: "recommendInbox" }); setAuthStep(needsProfile ? "profile" : "email"); setModal("auth") }}>Sign in</button></div>}</>}
+        {!loading && !error && location.view === "recommendations" && <>{viewer ? <><div className="social-section-title"><strong>Only you can see these recommendations.</strong><button className="social-button primary" onClick={() => startRecommendation()}>Recommend a title</button></div>{inboxRecommendations.length ? inboxRecommendations.map(item => <article className="social-recommendation" key={item.id}><div><strong>{item.sender.name}</strong> recommended <strong>{item.media.title}</strong><small>{elapsed(item.createdAt)} · {item.media.mediaType === "tv" ? "TV" : "Film"}</small></div><button className="social-button outline" onClick={() => openPrivateRecommendation(item)}>{item.media.mediaType === "tv" ? "View TV show" : "View film"}</button></article>) : <p className="social-empty">Recommendations sent privately to you will appear here.</p>}</> : <div className="social-empty"><p>Sign in to view your private recommendations.</p><button onClick={() => { setPending({ action: "recommendInbox" }); setAuthStep(needsProfile ? "profile" : "email"); setModal("auth") }}>Sign in</button></div>}</>}
         {location.view === "editProfile" && (viewer ? <form className="social-profile-editor" onSubmit={saveProfile}>
           {needsTerms && <button type="button" className="social-button outline" onClick={() => { setAgreedTerms(false); setModal("terms") }}>Review terms to change your photo</button>}<div className="social-profile-editor-photo"><EditableAvatar person={viewer} disabled={working || needsTerms} onBusyChange={setPhotoUploading} onUpdated={person => { setViewer(current => current?.handle === person.handle ? person : current); setRevision(value => value + 1) }} /><span>Change profile photo</span></div>
           <label htmlFor="social-profile-name">Name</label>
@@ -890,13 +1045,28 @@ export function SocialApp({ initialView, initialHandle, initialFilmId, initialCr
       </div>
     </main>
     {location.view !== "welcome" && <nav className="social-bottom-nav" aria-label="Main navigation">{navItems.map(tab => <button key={tab} onClick={() => { setEditingLineup(false); navigate({ view: tab }) }} aria-current={activeTab === tab ? "page" : undefined}>{tab === "home" ? <Home /> : tab === "popular" ? <img className="social-nav-mark" src="/filmpulse-filmstrip-white.svg" alt="" /> : tab === "search" ? <Search /> : <CircleUserRound />}<span>{tab === "popular" ? "Popular" : tab[0].toUpperCase() + tab.slice(1)}</span></button>)}</nav>}
-    {displayedModal && <div className="social-modal-backdrop" data-state={modal ? "open" : "closing"} aria-hidden={modal ? undefined : true} inert={!modal} onMouseDown={event => { if (event.target === event.currentTarget) { setModal(null); if (displayedModal === "delete") setError("") } }}><section className="social-modal" role="dialog" aria-modal="true" aria-labelledby="social-modal-title"><div className="social-modal-header"><h2 id="social-modal-title">{authDocument ? authDocument === "privacy" ? "Privacy" : authDocument === "terms" ? "Terms of Use" : "Support" : displayedModal === "terms" ? "Review terms" : displayedModal === "auth" ? "Sign in to FilmPulse" : displayedModal === "rate" ? "Your reaction" : displayedModal === "replace" ? "Add to Lineup" : displayedModal === "delete" ? "Delete account" : displayedModal === "recommend" ? "Recommend privately" : displayedModal === "changeUsername" ? "Change username?" : "Options"}</h2><button className="social-icon-button dark-icon" aria-label={authDocument ? "Back to sign in" : "Close"} onClick={() => { if (authDocument) setAuthDocument(null); else { setModal(null); if (displayedModal === "delete") setError("") } }}>{authDocument ? <ArrowLeft /> : <X />}</button></div>
+    {displayedModal && <div className="social-modal-backdrop" data-state={modal ? "open" : "closing"} aria-hidden={modal ? undefined : true} inert={!modal} onMouseDown={event => { if (event.target === event.currentTarget) { setModal(null); if (displayedModal === "delete") setError("") } }}><section className="social-modal" role="dialog" aria-modal="true" aria-labelledby="social-modal-title"><div className="social-modal-header"><h2 id="social-modal-title">{authDocument ? authDocument === "privacy" ? "Privacy" : authDocument === "terms" ? "Terms of Use" : "Support" : displayedModal === "terms" ? "Review terms" : displayedModal === "auth" ? "Sign in to FilmPulse" : displayedModal === "rate" ? "Your reaction" : displayedModal === "replace" ? "Add to Lineup" : displayedModal === "delete" ? "Delete account" : displayedModal === "recommend" ? "Recommend privately" : displayedModal === "recommendDetail" ? "Recommendation" : displayedModal === "changeUsername" ? "Change username?" : "Options"}</h2><button className="social-icon-button dark-icon" aria-label={authDocument ? "Back to sign in" : "Close"} onClick={() => { if (authDocument) setAuthDocument(null); else { setModal(null); if (displayedModal === "delete") setError("") } }}>{authDocument ? <ArrowLeft /> : <X />}</button></div>
       {authDocument && (displayedModal === "auth" || displayedModal === "terms") && <>{authDocument === "terms" && localDemo && <p className="social-note">Draft terms preview</p>}<FilmPulseInformation kind={authDocument} document={authDocument === "terms" ? termsDocument : authDocument === "privacy" ? privacyDocument : null} supportEmail={supportEmail} onNavigate={setAuthDocument} /></>}
       {displayedModal === "terms" && !authDocument && <form className="social-auth-form" onSubmit={acceptTerms}>{localDemo && <p>Draft terms preview</p>}<p>Please review and accept the current FilmPulse terms to continue.</p>{!documentsReady && <p role="alert">The current terms and privacy policy could not be loaded. Please try again later.</p>}{agreement}<button className="social-button primary" disabled={working || !documentsReady || !agreedTerms}>{working ? <Heartbeat compact label="Saving agreement" /> : "Agree and continue"}</button><button type="button" className="social-text-button" disabled={working} onClick={() => setModal(null)}>Not now</button>{authError && <p role="alert" className="social-auth-error">{authError}</p>}</form>}
       {displayedModal === "auth" && !authDocument && <>{localDemo && <p className="social-demo-hint">Local demo: use julian@example.test or maya@example.test with code <strong>112233</strong>. No email will be sent.</p>}{authStep === "email" ? <form onSubmit={sendCode} className="social-auth-form" key={authStep}><p>Sign in to follow people and share your film picks.</p>{appleAvailable && <button type="button" className="social-button apple" disabled={working} onClick={startAppleSignIn}><FontAwesomeIcon icon={faApple} aria-hidden="true" /> Continue with Apple</button>}{googleAvailable && !localDemo && <button type="button" className="social-button google" disabled={working} onClick={startGoogleSignIn}><FontAwesomeIcon icon={faGoogle} aria-hidden="true" /> Continue with Google</button>}<label htmlFor="social-email">Email</label><input id="social-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required /><button className="social-button primary" disabled={working}>{working ? <Heartbeat compact label="Sending sign-in code" /> : "Continue with email"}</button></form> : authStep === "code" ? <form onSubmit={verifyCode} className="social-auth-form" key={authStep}><p>{localDemo ? "Enter the demo code shown above. No email was sent." : <>Enter the code sent to {email}.</>}</p><label htmlFor="social-code">Sign-in code</label><input id="social-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value)} required /><button className="social-button primary" disabled={working}>{working ? <Heartbeat compact label="Signing in" /> : "Verify code"}</button><button type="button" className="social-text-button" onClick={() => setAuthStep("email")}>Change email</button></form> : <form onSubmit={completeProfile} className="social-auth-form" key={authStep}><p>Choose how you’ll appear on FilmPulse.</p><label htmlFor="social-name">Name</label><input id="social-name" autoComplete="name" value={displayName} onChange={event => setDisplayName(event.target.value)} maxLength={80} required /><label htmlFor="social-username">Username</label><input id="social-username" autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" required />{termsVersion && <><p>You must be at least 13 to create an account.</p>{localDemo && <p>Draft terms preview</p>}{!documentsReady && <p role="alert">The current terms and privacy policy could not be loaded. Please try again later.</p>}{agreement}</>}<button className="social-button primary" disabled={working || (!!termsVersion && (!documentsReady || !agreedTerms))}>{working ? <Heartbeat compact label="Creating profile" /> : "Create profile"}</button></form>}{authError && <p role="alert" className="social-auth-error">{authError}</p>}</>}
       {displayedModal === "changeUsername" && viewer && <div className="social-modal-body"><p>Your old username @{viewer.handle} will be reserved for you for seven days. After that, someone else can take it.</p><button className="social-button primary" disabled={working} onClick={() => { setModal(null); void submitProfile() }}>Change username</button><button className="social-button outline" onClick={() => setModal(null)}>Cancel</button></div>}
       {displayedModal === "recommend" && <RecommendationComposer initialMedia={recommendedMedia} onSent={() => { setModal(null); setNotice("Private recommendation sent") }} />}
-      {displayedModal === "rate" && data.film && <div className="social-rating-options">{[2, 1, -1, -2].map(value => <button key={value} className={Math.abs(value) === 2 ? "social-double-reaction" : undefined} aria-label={labels[value]} aria-pressed={data.ownReaction === value} disabled={working} onClick={() => { setModal(null); requestAction({ action: "reaction", filmId: data.film!.id, value, ...(data.recommendation && giveCredit ? { credit: data.recommendation.person.handle } : {}) }) }}>{Math.abs(value) === 2 ? <DoubleThumbs down={value < 0} /> : value > 0 ? <ThumbsUp /> : <ThumbsDown />}<span>{labels[value]}</span>{data.ownReaction === value && <Check size={16} />}</button>)}{data.recommendation && <label className="social-credit"><input type="checkbox" checked={giveCredit} onChange={event => setGiveCredit(event.target.checked)} /> Credit {data.recommendation.person.name} for this pick</label>}</div>}
+      {displayedModal === "recommendDetail" && visibleRecommendationDetail?.note?.trim() && <div className="social-modal-body">
+        <strong>{visibleRecommendationDetail.media.title}</strong>
+        <div>
+          <p>Recommended by {visibleRecommendationDetail.sender.name}</p>
+          <p className="social-recommend-note">“{visibleRecommendationDetail.note}”</p>
+        </div>
+        <button className="social-button primary" onClick={() => {
+          const media = visibleRecommendationDetail.media
+          const id = socialTitleId(media.mediaType, media.id)
+          if (!id) return
+          setModal(null)
+          setRecommendationDetail(null)
+          openFilm({ ...media, id, year: media.year ?? null, posterUrl: media.posterUrl ?? null })
+        }}>{visibleRecommendationDetail.media.mediaType === "tv" ? "View TV show" : "View film"}</button>
+      </div>}
+      {displayedModal === "rate" && data.film && <div className="social-rating-options">{[2, 1, -1, -2].map(value => <button key={value} ref={value === 2 ? rateChoice : undefined} className={Math.abs(value) === 2 ? "social-double-reaction" : undefined} aria-label={labels[value]} aria-pressed={data.ownReaction === value} disabled={working} onClick={() => { setModal(null); requestAction({ action: "reaction", filmId: data.film!.id, value, ...(data.recommendation && giveCredit ? { credit: data.recommendation.person.handle } : {}) }) }}>{Math.abs(value) === 2 ? <DoubleThumbs down={value < 0} /> : value > 0 ? <ThumbsUp /> : <ThumbsDown />}<span>{labels[value]}</span>{data.ownReaction === value && <Check size={16} />}</button>)}{data.recommendation && <label className="social-credit"><input type="checkbox" checked={giveCredit} onChange={event => setGiveCredit(event.target.checked)} /> Credit {data.recommendation.person.name} for this pick</label>}</div>}
       {displayedModal === "replace" && data.film && <div className="social-modal-body"><p>Choose where to add this film to your Lineup.</p>{lineup.some(film => film.id === data.film!.id) && <p>This film is already in your Lineup.</p>}{!lineup.some(film => film.id === data.film!.id) && lineup.length < 10 && <button className="social-button primary" onClick={() => { setModal(null); if (editingLineup) { setLineup(items => [...items, data.film!]); navigate({ view: "edit", handle: viewer?.handle }) } else requestAction({ action: "lineup", filmIds: [...lineup.map(film => film.id), data.film!.id] }) }}>Add to Lineup</button>}{!lineup.some(film => film.id === data.film!.id) && lineup.length >= 10 && lineup.map((film, index) => <button className="social-setting" key={film.id} onClick={() => { const ids = lineup.map(item => item.id); ids[index] = data.film!.id; setModal(null); if (editingLineup) { setLineup(items => items.map((item, itemIndex) => itemIndex === index ? data.film! : item)); navigate({ view: "edit", handle: viewer?.handle }) } else requestAction({ action: "lineup", filmIds: ids }) }}>Replace {film.title}<ChevronRight size={18} /></button>)}</div>}
       {displayedModal === "filmOptions" && data.film && <div className="social-modal-body"><button className="social-setting" onClick={() => { setModal(null); void share(`/social/film/${data.film!.id}${viewer ? `?credit=${encodeURIComponent(viewer.handle)}` : ""}`) }}>Share film <Share2 size={18} /></button></div>}
       {displayedModal === "personOptions" && data.profile && <div className="social-modal-body"><button className="social-setting" onClick={() => { setModal(null); void share(`/social/lineup/${encodeURIComponent(data.profile!.handle)}`) }}>Share Lineup <Share2 size={18} /></button>{!ownProfile && <><button className="social-setting" onClick={() => { setModal(null); requestAction({ action: "reportProfile", handle: data.profile!.handle }) }}>Report profile <ChevronRight size={18} /></button><button className="social-setting" onClick={() => { setModal(null); requestAction({ action: "block", handle: data.profile!.handle }) }}>Block user <ChevronRight size={18} /></button></>}</div>}
