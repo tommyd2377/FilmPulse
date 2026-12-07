@@ -1,5 +1,13 @@
 # FilmPulse 1.0 build verification
 
+## Build 6 activity feed and profile tabs
+
+On December 7, the iPhone simulator showed long activity sentences wrapping to the start of the actor’s name on Home and Profile Activity. The profile name and film title each opened their own destination, including when the title continued onto a second line. A 320-point web rendering check showed the existing web feed already wrapped at the same left edge.
+
+On both the signed-in profile and another person’s profile, the native thumbs-up and thumbs-down tabs use the web’s Lucide outlines. Simulator checks verified both tabs select the corresponding list and expose accessible labels and selected states. Both images are present in the compiled asset catalog. Xcode archived version 1.0 (6) and exported a regular App Store Connect package. The exported app passed strict signature verification, uses the production push entitlement, and has the beta reporting entitlement.
+
+After the owner enabled notifications on December 7, the hosted registration count increased from zero to one production device. Device registration and receipt of a particular recommendation are separate checks.
+
 ## Build 5 signing and notification checks
 
 The iPhone simulator displayed the approved mirrored hands in the rating sheet and in the selected Rate button. Both double ratings were selectable and fit in the button. Two thumbs down uses a vertical flip of the two-thumbs-up pair.

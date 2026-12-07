@@ -1747,6 +1747,7 @@ struct ActivityRow: View {
     @EnvironmentObject private var store: FilmStore
     let item: Activity
     private let filmLink = URL(string: "filmpulse-activity://film")!
+    private let profileLink = URL(string: "filmpulse-activity://profile")!
 
     private var sentence: AttributedString {
         let prefix: String
@@ -1765,24 +1766,29 @@ struct ActivityRow: View {
         var title = AttributedString(item.film.title)
         title.link = filmLink
         title.underlineStyle = .single
-        return AttributedString(prefix) + title + AttributedString(suffix)
+        var name = AttributedString(item.person.name)
+        name.link = profileLink
+        name.underlineStyle = .single
+        name.font = .subheadline.weight(.semibold)
+        return name + AttributedString(" " + prefix) + title + AttributedString(suffix)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top) {
-                NavigationLink(value: Destination.profile(item.person.handle)) {
-                    Text(item.person.name).fontWeight(.semibold).underline().foregroundStyle(filmSecondaryAccent)
-                }
-                Text(sentence)
-                    .tint(filmSecondaryAccent)
-                    .environment(\.openURL, OpenURLAction { url in
-                        guard url == filmLink else { return .discarded }
+            Text(sentence)
+                .font(.subheadline)
+                .tint(filmSecondaryAccent)
+                .environment(\.openURL, OpenURLAction { url in
+                    if url == filmLink {
                         store.path.append(.film(item.film.id, item.person.handle))
                         return .handled
-                    })
-                Spacer(minLength: 0)
-            }.font(.subheadline)
+                    }
+                    if url == profileLink {
+                        store.path.append(.profile(item.person.handle))
+                        return .handled
+                    }
+                    return .discarded
+                })
             if let text = item.text, !text.isEmpty { Text("“\(text)”").font(.subheadline).foregroundStyle(filmSecondary) }
             if let credit = item.credit { Text("Picked by \(credit.name)").font(.caption).foregroundStyle(filmSecondary) }
             NavigationLink(value: Destination.film(item.film.id, item.person.handle)) {
@@ -2364,8 +2370,14 @@ struct ProfileScreen: View {
                     }
                     Picker("Profile section", selection: $selected) {
                         Text("Lineup").tag("lineup")
-                        Text("Thumbs up").tag("up")
-                        Text("Thumbs down").tag("down")
+                        Image("ProfileThumbsUp")
+                            .accessibilityLabel("Thumbs up films")
+                            .accessibilityIdentifier("profile.tab.up")
+                            .tag("up")
+                        Image("ProfileThumbsDown")
+                            .accessibilityLabel("Thumbs down films")
+                            .accessibilityIdentifier("profile.tab.down")
+                            .tag("down")
                         Text("Activity").tag("activity")
                     }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.bottom, 8)
                         .animation(reduceMotion ? nil : FilmMotion.curve, value: selected)

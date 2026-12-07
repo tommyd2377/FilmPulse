@@ -76,7 +76,7 @@ final class FilmPulseUITests: XCTestCase {
         follower.buttons["tab.home"].tap()
         let reaction = follower.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "gave Past Lives two thumbs up")).firstMatch
         XCTAssertTrue(reaction.waitForExistence(timeout: 15))
-        XCTAssertTrue(follower.buttons["Julian Reyes"].exists || follower.staticTexts["Julian Reyes"].exists)
+        XCTAssertTrue(follower.links["Julian Reyes"].exists)
         attach("Follower Home feed", of: follower)
     }
 
