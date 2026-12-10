@@ -3288,11 +3288,16 @@ struct AuthenticationScreen: View {
                         Text("Google sign-in is unavailable right now.")
                             .font(.caption).foregroundStyle(filmSecondary)
                     }
-                    Button("Continue with email") { store.showEmail = true }
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .filmGlassPrimaryBackground().foregroundStyle(filmAccentText)
-                        .fontWeight(.semibold).buttonStyle(FilmPressStyle())
-                        .accessibilityIdentifier("auth.emailOption")
+                    Button { store.showEmail = true } label: {
+                        Text("Continue with email")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(filmAccentText)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .filmGlassPrimaryBackground()
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(FilmPressStyle())
+                    .accessibilityIdentifier("auth.emailOption")
                 }
                 if store.busy { FilmHeartbeat(size: 30) }
                 Spacer()

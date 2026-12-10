@@ -10,6 +10,22 @@ final class FilmPulseUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testContinueWithEmailAcceptsTapsNearBothEdges() {
+        let app = launch()
+        app.buttons["tab.profile"].tap()
+        let signIn = app.buttons["guest.signin"]
+        let emailOption = app.buttons["auth.emailOption"]
+        for horizontalPosition in [0.1, 0.9] {
+            XCTAssertTrue(signIn.waitForExistence(timeout: 10))
+            signIn.tap()
+            XCTAssertTrue(emailOption.waitForExistence(timeout: 10))
+            XCTAssertGreaterThan(emailOption.frame.width, app.frame.width * 0.75)
+            emailOption.coordinate(withNormalizedOffset: CGVector(dx: horizontalPosition, dy: 0.5)).tap()
+            XCTAssertTrue(app.textFields["auth.email"].waitForExistence(timeout: 5))
+            app.buttons["Cancel"].tap()
+        }
+    }
+
     func testEmailErrorsAreVisible() {
         let app = launch()
         app.buttons["tab.profile"].tap()
